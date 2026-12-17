@@ -1,0 +1,33 @@
+{:format [:quarto :html]
+ :base-source-path "notebooks"
+ :base-target-path "docs"
+ :book {:title "IE 0015 Information Systems Engineering — Clojure (Noj & Clay) Labs"
+        :author "IE 0015 Information Systems Engineering"}
+ :source-path [{:part "Introduction"
+                :chapters ["index.clj"]}
+               {:part "Labs"
+                :chapters ["lab3_aggregation_answers.clj"
+                           "lab4_characters_answers.clj"
+                           "lab4_process_maps_and_functions_answers.clj"
+                           "lab4_simple_graphs_answers.clj"
+                           "lab5_tidy_data_answers.clj"
+                           "lab6_complex_graphs_answer.clj"
+                           "lab7_tvm_functions_answers.clj"
+                           "lab8_characters_answers.clj"
+                           "lab8_dataformats_answers.clj"
+                           "lab9_covid_dates_solution.clj"
+                           "lab9_functions_answers.clj"
+                           "lab10_probability_answers.clj"
+                           "lab10_regression_answers.clj"
+                           "lab10_transforms_modeling_answers.clj"
+                           "lab11_cleaning_data_answers.clj"
+                           "lab11_simulation_answers.clj"]}
+               {:part "Homework"
+                :chapters ["hmwk1_datamanipulation_answers.clj"
+                           "hmwk1_queries_joins_answers.clj"
+                           "hmwk2_calculations_and_power_answers.clj"
+                           "hmwk2_eda_answers.clj"
+                           "hmwk3_dates_characters_answers.clj"
+                           "hmwk3_sir_simulation_answers.clj"]}]
+ :quarto {:toc true
+          :theme "cosmo"}}
