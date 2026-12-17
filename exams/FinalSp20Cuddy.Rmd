@@ -1,0 +1,125 @@
+---
+title: "IE 0015 Information Systems Spring 2020 Final"
+author: "Joshua Cuddy"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+
+```{r setup, echo=FALSE, message = FALSE, warning=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(magrittr)
+library(ggplot2)
+library(phonenumber)
+# replace my name with your name here and run all chunks before starting
+yourname = "Coding version"
+numbername = letterToNumber(yourname)
+examseed = (as.numeric(gsub("-", "", numbername, fixed = TRUE)) %% 256)
+print(paste("Name: ", yourname))
+print(Sys.time())
+```
+
+Instructions
+=============
+
+1. Enter your name in the code chunk above as the variable `yourname`
+2. Run all chunks, then knit this file to see your exam with all of its specifications. (this exam is customized for you)
+3. Read the agreement below and agree before starting.  Type your name in below the agreement to indicate your acceptance.
+4. Open MS Teams into the IE 15 team. 
+5. Take a picture of your working environment to include a clock (use time.gov if you need one).
+6. (Coding version) You have from 8:00 AM EDT to 1:00 PM (Noon) EDT to complete the exam.  I will be online in MS Teams from 8 to 12.
+7. If you have a question, post that you have a question in the Team chat, and I will invite you to a private chat to answer your question. 
+8. This is exam is open book and notes. You have access to 
+    - your notes, cheetsheets
+    - the lecture notes, 
+    - all homework  and labs, 
+    -  the R for Data Science book website (https://r4ds.had.co.nz/), 
+    - anything accessible through R Studio help section 
+        -  Cheetsheets https://rstudio.com/resources/cheatsheets/
+        -  Manuals - An Introduction to R
+        -  All package documentation (vignettes and help files)
+
+9.  When you are done, you will submit the following documents into Courseweb -> Course Documents -> Final Exam Submission - Coding Version
+    1. Photo of workspace and clock before exam
+    2. Photo of workspace and clock after exam
+    3. Rmd file with your solutions
+    4. Knitted file with your solutions
+    5. Scans/photo of any additional written work (with question number at top of page)
+
+
+- Student agreement: 	"I have not received any unauthorized aid during this <assignment/quiz/exam> in accordance with the policies outlined above _________________."   Typing your name here indicates your agreement.
+
+
+## COVID-19 Test Tracking [35]
+
+```{r readcoviddata, echo=TRUE, message = FALSE, warning=FALSE}
+datadirectory <- "."
+statetracking <- read_csv(file.path(datadirectory, "states_daily_4pm_et.csv"),
+col_types = cols(date = col_date(format = "%Y%m%d"),
+dateChecked = col_character(), death = col_number(),
+negative = col_number(), pending = col_number(),
+positive = col_number(), total = col_number()))
+states <- statetracking %>% 
+    filter(!state %in% c("AS", "MP", "VI")) %>%
+    select(state) %>%
+    distinct()
+
+```
+```{r choosestate, echo=TRUE, message = FALSE, warning=FALSE}
+set.seed(examseed)
+mystate = sample(states$state, size=1)
+lastdate = tail(sort(unique(statetracking$date)), 1)
+print(mystate)
+```
+
+The codechunk `covidtrackingdata` looks at testing for COVID-19 for each state and territory of the United States.  You are an analyst for the Department of Health for `r mystate` (also printed above).  The Secretary of the `r mystate` Department of Health wants to know if `r mystate` has a rate of positive results similar or different from the United States as a whole.
+
+a.  From `statetracking`, determine the total positive and negative tests in the United States as a whole (note that the dataset includes all 50 states, plus all territories). Write and run the code that does this and return the number of positive and the number of negative tests as of `r lastdate`.  
+
+b.  From `statetracking`, write the code that finds the number of positive and the number of negative tests as of `r lastdate` for `r mystate` and return those numbers.
+
+c.  Write a simulation that tests the two-sided null hypothesis that `r mystate` has a proportion of tests that are positive that is the same as the proportion of tests that are positive as the United States as a whole.  Use 10000 replications.  Display the results graphically as well as using numerically and interpret the results at the 0.05 level of significance. (Note: this should be a two-sided test. Remember that a state could be significantly below average or significanty above average)
+
+Hint:  (a and b) If you use `group_by()` with no grouping variable, it sets up `summarize()` for the entire dataset.
+
+Hint:  (c) is a bootstrap simulation, and the null hypothesis is that the probability of a positive test is the same as the U.S. as a whole.
+
+Hint:  (c) most states are NOT similar to the country as a whole, so don't be surprised at that result.
+
+## PNC ATM cash out occurances [30]
+
+```{r, echo=FALSE, warning=FALSE, message=FALSE}
+set.seed(examseed)
+meancash = round(rnorm(1, 10000, 200), digits = 0)
+sdcash = round(rnorm(1, 2500, 500), digits = 0)
+meanlogcash = round(log(meancash) - log((sdcash/meancash)**2 + 1)/2, digits=1)
+sdlogcash = round(sqrt(log((sdcash/meancash)**2 + 1)), digits=1)
+```
+PNC Bank ATMs are visited on a regular basis to replenish the supply of cash.  Cash in an ATM has a cost to the bank, as that cash cannot be used for loans (which is how banks make money). But having an ATM run out of cash has a higher cost in customer good will and the staff costs of having an in-person cash withdrawal.  A particular ATM is in a category where they believe that the average weekly demand is \$10,000.  The current policy is to visit an ATM once a week, and fill it to \$15,000. (i.e. safety stock is 50\% of mean demand) (this is called the *base stock level*)
+
+The mean and standard deviation of the weekly demand at a particular ATM is $mean = `r meancash`$ and standard deviation = `r sdcash`  (the parameters for `rlnorm` are the meanlog = `r meanlogcash` and sdlog = `r sdlogcash`. e.g. `rlnorm(100, meanlog, sdlog)` gives the weekly cash demand for 100 ATMs)
+
+(a)  Write a simulation that determines if the weekly demand exceeds \$15,000 (i.e. the ATM runs out of cash.)  Run it with 100,000 replications (weeks) and give the fraction of weeks that the ATMs stocks out.  Assume all ATM weeks are independent and identically distributed (i.i.d.).
+(b)  The bank wants to set cash levels for each ATM so that their is no more than a 1\% probability of stockout. Use the results of the above simulation to determine what that base stock level (amount of cash that you load the ATM up to) should be (Note: the ideal version would be to do a data analysis to obtain that number, but you could also identify it from a plot if you explain how to use the plot to get this number.)
+
+Hint:  this is a Monte Carlo simulation, with the event being one week of cash withdrawals at one ATM.
+
+Hint: The results of many replications of a simulation is a distribution of the output.
+
+## PSC Therapy [35]
+
+Presbyterian Senior Care (PSC) provides physical therapy services.  Their physical therapists schedule 24 patients per day, each taking a mean of 45 and standard deviation of 15 minutes.  There are 20 staff hours available.
+
+For each patient, there is a 10\% chance of a cancellation.  In addition, there are last minute requests to be added to the schedule with Poisson distribution with mean rate = 4.0 patients requests in a day.
+
+(a)  Write a simulation of one day of patients, then run that simulation for 1000 days.  What is the probability that more than 18 hours of staff time is required?  (hint: first determine how many cancellations and additions there are to the schedule, then determine how much time they take.)
+
+(b)  PSC is thinking about making another 1.5 staff hours available to create two free slots in the schedule.  What is the probability that more than 22.5 staff hours will be required?
+
+Note:  for (a) and (b), the ideal answer will use a data analysis, but you could also create a plot and using the plot make an estimate. Make sure you write how you used the plot (don't just mark the plot without an explaination).
+
+Copyright 2020, Louis Luangkesorn, All rights reserved.  No distribution without written permission.

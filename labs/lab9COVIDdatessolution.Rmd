@@ -30,8 +30,9 @@ The code below reads in the data for all of the data files and puts them into a 
 The dataset you are using ends on March 21, 2020
 
 ```{r readdataset}
-datadirectory <- "C:\\Users\\louis\\Documents\\projects\\infectiousdisease\\COVID-19\\csse_covid_19_data\\csse_covid_19_daily_reports"
+#datadirectory <- "C:\\Users\\louis\\Documents\\projects\\infectiousdisease\\COVID-19\\csse_covid_19_data\\csse_covid_19_daily_reports"
 #datadirectory <- "~/Documents/projects/sirmodels/COVID-19/csse_covid_19_data/csse_covid_19_daily_reports"
+datadirectory <- "../data/csse_covid_19_data/csse_covid_19_daily_reports"
 
 
 datafiles <- list.files(datadirectory)
