@@ -1,0 +1,66 @@
+---
+title: 'Lab 10: Transforms and modeling'
+author: "IE 0015 Information Systems"
+date: "March 2017"
+output:
+  html_document: default
+---
+
+For all questions, answer with both the answer and the code used to determine the answer.  Start by loading necessary libraries and the ACS Personal Record from Course Documents - Data.
+
+```{r, echo=FALSE, warning=FALSE}
+library(dplyr, warn.conflicts = FALSE, quietly = TRUE)
+library(ggplot2, warn.conflicts = FALSE, quietly = TRUE)
+library(purrr, warn.conflicts = FALSE, quietly = TRUE)
+library(modelr, quietly = TRUE)
+library(readr, quietly = TRUE)
+ss12ppa <- read_csv("../data/ss12ppa.csv")
+```
+
+
+You believe that income (PINCP) may be related to citizenship status (ACS Person record - CIT).  But it is clearly also a function of age, education, and potentially of gender, race and the class of worker (type of employer).
+
+1. [2] 
+  a. Convert Educational attainment (SCHL) into years of school.  For Primary-secondary school, use the grade last attained (up to 12). Use 0 for those who did not complete Grade 1. For any version of High school diploma (including GED) use 12. For years of college but no degree, use 13 (i.e. one year past high school).  For associates degree, use 14, Bachelor, use 16, Masters 18, Professional degree beyond bachelor's degree use 19, Doctorate, 21)
+  b.  Convert Citizenship (CIT) into the written description.
+
+Note: 
+  i. You will need to look at the data dictionary to interpret the values of SCHL and CIT. Remember that SCHL is of type character. 
+  ii. See Lecture 6 or Lab 5: Aggregation to review how to replace coded data with desired values.
+  iii. You may have to edit the factor names in ss12ppa$citizenship to make this fit table output later.
+  
+
+2. [4]  Filter on individuals who have positive income (PINCP > 1). Transform the following variables and add them to the ACS Personal Record data frame. Plot separate histograms of each of the new variables
+
+  a. PINCP - Take the log of the PINCP
+  b. Age - Convert to a 0-1 range
+  c. Educational attainment (SCHL). Calculate the Z-score for each observation (standard normal).
+  
+Note:
+  i. The conversion of a vector to a 0-1 range function is in your lecture notes
+  ii. You should write a function to calculate the z score.
+  iii. Write out a process map. You should use `mutate` from `dplyr` to create the transformed variable.
+  iv.  You may have to convert characters to numeric.
+  
+```{r}
+ss12ppa <- ss12ppa %>%
+  filter(PINCP != "bbbbbb" & as.numeric(PINCP)>0 & !is.na(PINCP))
+```
+
+
+3. [4] Filter on individuals who are employed (based on PINCP > 0).
+  a. Create a model for personal income (not logarithm) using the all variables mentioned and the transformed variables where applicable from (2).  
+  b. Use `data_grid` from the `modelr` package and the model summary to isolate the effect of citizenship. (see Lecture 11 source code)
+  c. Comment on the original statement.
+
+Note: 
+  i. Factors from the ACS Person Record that need to be in the model (after transformation). Most of these are currently coded in R as character or integer, so you should make them factors.
+    -  SCHL - educational attainment (use years of school)
+    -  AGEP - age
+    -  cow - class of worker (type of employment)
+    -  SEX - gender (factor)
+    -  RAC1P - Race code (use only this code) (factor)
+    -  PINCP - Personal income
+    -  CIT - Citizenship status (factor)
+  ii. You do not have to merge SEX, RAC1P, SCHL, because these are not explanatory variables.
+

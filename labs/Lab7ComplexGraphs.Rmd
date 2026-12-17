@@ -1,0 +1,111 @@
+---
+title: "Lab 7: Complex graphs"
+author: "IE 0015 Information Systems"
+date: "February 2018"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+```{r loadlibraries, warning=FALSE, message=FALSE}
+library(ggplot2)
+library(dplyr)
+library(magrittr)
+library(RColorBrewer)
+```
+```{r, loaddata}
+FemPreg <- read.csv("../data/nsfgFemPreg.csv",
+                    header=TRUE, sep=",")
+```
+
+
+1.  [5] One question when looking at population demographics is if all parts of the population have the same distribution. 
+
+    a.  Using the Female Pregnancy Data from the National Survey of Population Growth, create graphs that shows the distribution of the birthweight of newborn babies, separated by race (Note: use HISPRACE for this purpose).  Use at least three different type of plots (geom_ or stat_ commands from ggplot, different ways of displaying multiple categories on a single plot).
+    b.  Explain which of the three you used is best.
+
+Note: 
+
+  1.  You will need both a way to display distributions, and a way to show each race in a single plot. 
+  2.  Race should be identified in the plot as a label, not as a number. (which is how it is presented in the Female Pregnancy data table.)
+  3. The code below converts numeric values into their codes (see Lecture 4: Data in R). You will need to something similar later.
+  4. Because you are getting distributions by race, you should convert counts into percentages using `y=..density..` within the `aes()` function. 
+
+```{r}
+raceorigin <- as.data.frame(
+           rbind(c("1", "Hispanic"),
+                 c("2", "Non-Hispanic White"),
+                 c("3", "Non-HIspanic Black"),
+                 c("4", "Non-HIspanic Other"))
+           )
+colnames(raceorigin) <- c("HISPRACE", "raceorigin")
+FemPreg$HISPRACE <- as.factor(FemPreg$HISPRACE)
+FemPreg <- FemPreg %>% 
+  left_join(raceorigin)
+FemPreg$BIRTHWGT_LB1 <- as.numeric(FemPreg$BIRTHWGT_LB1)
+FemPreg <- FemPreg %>% filter(BIRTHWGT_LB1<98)
+```
+
+
+**ANSWER EXAMPLE**
+
+```{r}
+ggplot(FemPreg) + geom_histogram(aes(x=BIRTHWGT_LB1, y=..density.., fill=raceorigin), position="stack", binwidth=1) + xlab("Birthweight (lbs)") + ylab("percent") 
+```
+
+```{r}
+ggplot(FemPreg) + geom_histogram(aes(x=BIRTHWGT_LB1, y=..density..), position="stack", binwidth=1) + facet_grid(raceorigin ~ .) + xlab("Birthweight (lbs)") + ylab("percent") 
+```
+
+2.  [5] The American Academy of Pediatrics recommends that infants are breastfed exclusively for about the first 6 months and that breastfeeding continue for at least 12 months.  Plot the average duration of breastfeeding (including none) according to both race (HISPRACE) and level of education of the mother (HIEDUC.  Make sure that the plot can be understood when printed in black and white and that the axis names are meaningful and legible. (i.e. translate the numerical values to the descriptions)
+
+    a.  What kind of plot will you choose and why?
+    b.  Create the plot using ggplot.  Make sure you have meaningful and legible axis titles.
+
+
+Notes: 
+
+  1. Use BFEEDWKS  indicate length of breastfeeding. 
+  2. Think about what NA means for this variable.
+  3. Aggregations and summaries were covered in Lecture 6: Aggregation
+
+
+
+  
+```{r}
+FemPreg$HIEDUC <- as.ordered(FemPreg$HIEDUC)
+highesteducation <- as.data.frame(
+                     rbind(c("5", "9TH GRADE OR LESS"),
+                            c("6", "10TH GRADE"),
+                            c("7", "11TH GRADE"),
+                            c("8", "12TH GRADE, NO DIPLOMA (NOR GED)"),
+                            c("9", "HIGH SCHOOL GRADUATE (DIPLOMA OR GED)"),
+                            c("10", "SOME COLLEGE BUT NO DEGREE"),
+                            c("11", "ASSOCIATE DEGREE IN COLLEGE/UNIVERSITY"),
+                            c("12", "BACHELOR'S DEGREE"),
+                            c("13", "MASTER'S DEGREE"),
+                            c("14", "DOCTORATE DEGREE"),
+                            c("15", "PROFESSIONAL DEGREE")
+                     )
+           )
+colnames(highesteducation) <- c("HIEDUC", "highesteducation")
+highesteducation$HIEDUC <- as.ordered(highesteducation$HIEDUC)
+FemPreg <- FemPreg %>% 
+  left_join(highesteducation)
+```
+
+**ANSWER**
+
+Need three dimensions. Highesteducation and raceorigin are factors, BFEEDWKS is numeric, so BFEEDWEEKS can be continuous, but the other two need to be separated so every combination of highesteducation and raceorigin has a value plotted.
+
+Here is using a heatmap
+```{r}
+ggplot(FemPreg %>% filter(BFEEDWKS < 104)) + geom_tile(aes(x=highesteducation,  y=raceorigin, fill=BFEEDWKS))+theme(axis.text.x = element_text(angle=90)) + scale_fill_distiller(palette="Greens")
+```
+
+
+Box and whiskers plot. Note this is really showing median, not mean, but that is ok.
+
+```{r}
+ggplot(FemPreg %>% filter(BFEEDWKS < 104)) + geom_boxplot(aes(x=highesteducation,   y=BFEEDWKS))+theme(axis.text.x = element_text(angle=90)) + facet_grid(.~raceorigin) 
+```

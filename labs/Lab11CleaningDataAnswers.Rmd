@@ -1,0 +1,142 @@
+---
+title: 'Lab 11: Data cleaning'
+author: 'IE 0015 Information Systems Engineering'
+date: 'April 2016'
+output:
+  pdf_document: default
+  html_document:
+    keep_md: yes
+---
+```{r loadlibraries,  warning=FALSE}
+options(digits = 3, scipen=4)
+library(RSQLite)
+library(ggplot2)
+titanic <- read.csv("../data/titanictrain.csv",
+                    header=TRUE, sep=",")
+summary(titanic)
+```
+
+In the Titanic data, of the 1313 entries, 680 of them are missing the age. Because one hypothesis regarding who survived the sinking of the Titanic is the Victorian ideal of *women and children first* that gives priority to women and children in survival situations, the age is a key variable. The goal for this lab is to implement techniques to impute the age of passengers that are currently listed as missing.
+
+#  1. (2 pts) Summary values
+
+One method of filling in missing values is to use a summary value. 
+
+i.  Filter the Titanic data for the entries that are missing the age and inspect a few values (using either `head()` or `tail()` functions.
+ii. Plot the age data and give two potential summary values that can be used to fill in the missing value. Discuss why you would use one over the other. Remember to include a title and axis labels.
+
+ANSWER
+------
+
+```{r}
+ggplot(titanic, aes(Age)) + geom_bar(binwidth=4) +ggtitle("Age distribution of Titanic Passengers") + xlab("Passenger age") + ylab("Number of passengers")
+mean(titanic$Age, na.rm=TRUE)
+median(titanic$Age, na.rm=TRUE)
+```
+
+Because the data is skewed, it is probably better to use the median instead of the mean.
+
+Note: in this case, because the age we are interested in if the person is a child, summary values are not useful.
+
+#  2.  (4 pts) Hot Deck imputation
+
+i. Create a plot of all pairwise comparisons of variables (hint: search for `pairs` in R help if you do not know how to do this).  What variables provide indications of the age of the passenger? (hint: the plot should give and impression of the distribution, and the distribution should be different for each age).  
+ii. Pick one variable and use Hot Deck (random sample) to fill in the age of passenger into the variable `HotDeckAge` in the `titanic` dataframe.
+
+Notes:
+ 
+  1.  You need to create a vector of ages of people with the same characteristic as your current passenger where you do have an age (`!is.na(titanic$Age`) to `sample` an age from.
+  2.  You should create a function and use `apply`  over the data frame to do this.
+  3.  To get a single random value from a vector, use `sample(n, size =1)`
+  
+
+ANSWER
+------
+
+They should identify passenger class and embarked (port of embarkation) as good candidates based on the plots. Potentially the ticket prices as well (although the ticket prices also has a very large number of missing values).
+
+
+```{r}
+pairs(~ Survived + Pclass + Sex + Age + SibSp + Parch + Fare + Embarked, data=titanic)
+getHotDeckAge <- function(data) {
+  age <- sample(titanic[titanic$Pclass==data['Pclass'] & 
+                          !is.na(titanic$Age),'Age'], 
+                size=1)
+}
+titanic$HotDeckAge <- apply(titanic, MARGIN=1,  getHotDeckAge) #Apply getHotDeckAge function to each ROW, by setting MARGIN=1.
+#Put sample data in new column.
+
+# Optional solution, Only create a new value for NA in Age.
+I<-is.na(titanic$Age)
+titanic$HotDeckAge1<-NA #New column
+getHotDeckAge <- function(vb) {
+  age <- sample(titanic[titanic$Pclass==vb & 
+                          !is.na(titanic$Age),'Age'], 
+                size=1)
+}
+for (i in which (I)){
+        titanic$HotDeckAge1[i]<-getHotDeckAge(titanic$Pclass[i])
+}
+```
+Note: 
+ Do not change the original `Age` Column. Create a new column, for example, the HotDeckAge above. You will need to compare the new one with the origin. Alter the orignal one will also make it necessary to reload data before you start Q3 because the `NA` already been filled in Q2.
+
+#  3.  (3 pts) Mean value and title.
+
+In Lab 7, we used the Name field to extract the title.  Try to use the mean age based on the title and gender to fill in a variable named `titanic$Agetitle`.   
+
+
+```{r}
+getTitle <- function(data) {
+  title.dot.start <- regexpr("\\,[A-Z ]*\\.", data$Name, TRUE)
+  title.comma.end <- title.dot.start+ attr(title.dot.start, "match.length")-1
+  data$Title <- substr(data$Name, title.dot.start+2, title.comma.end-1)
+  return (data$Title)
+}  
+titanic$Title <- getTitle(titanic)
+unique(titanic$Title)  
+```
+
+ANSWER
+------
+
+```{r}
+#Create one full column with every item from mean.
+getTitleAge <- function(data) {
+  age <- mean(titanic[titanic$Title==data['Title'] & titanic$Sex==data['Sex'],'Age'], 
+              na.rm=TRUE)
+}
+titanic$Agetitle <- apply(titanic, 1,  getTitleAge)#Put mean into new column.
+
+# Optional Solution,create entry for those NA.
+I<-is.na(titanic$Age)
+titanic$Agetitle1<-NA # New column with NA
+getTitleAge <- function(x1,x2) {
+  age <- mean(titanic[titanic$Title==x1 & titanic$Sex==x2  &
+                          !is.na(titanic$Age),'Age'], 
+                size=1)
+}
+for (i in which (I)){
+        titanic$Agetitle1[i]<-getTitleAge(titanic$Title[i],titanic$Sex[i])
+}
+
+```
+
+
+# 4.  (1 pt) Evaluation
+
+Look at the `HotDeckAge` and `Agetitle` variables for the passengers whose age was not available. (hint, use `head()` or `tail()` to sample a few rows)  Which of these two methods of imputing the missing value is more useful?  Why? Can you improve this? (Hint: In early 20th century England "Master" denoted a male child.)
+
+
+Answer
+------
+
+Should look at the data with the following columns:  Title (or Name), Pclass, Sex, HotDeckAge, Agetitle.
+When discussing why, we should note that because the hypothesis is *women or children first*, it is only necessary to get an age to identify male children, because if it is a female child, they would already be given priority based on being female.
+So Agetitle is a better imputation method. (especially if you look at names).
+It could be improved by adding `Pclass` to the conditions under which the mean/median was taken.
+
+
+```{r}
+head(titanic[is.na(titanic$Age), c('Name', 'Pclass', 'Sex', 'HotDeckAge', 'Agetitle')])
+```
