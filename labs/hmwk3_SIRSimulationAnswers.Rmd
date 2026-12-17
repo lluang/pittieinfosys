@@ -76,18 +76,15 @@ R0 = 0
 
 checkinfection <- function(nS, nI){
   newlyinfected <- c()
-  if(nS > 0){
-    for (n in 1:nI){
-      checkcontact <-  runif(nS)
-      #print(checkcontact)
-      contacts = ifelse(checkcontact < pcontact, 1,0)
-      #print(contacts)
-      checkinfect <- runif(sum(contacts))
-      #print(checkinfect)
-      infected = ifelse(checkinfect < pinfect, 1, 0)
-      newlyinfected <- c(newlyinfected, (sum(infected)))
-      #print(c(checkinfect, sum(infected)))
-    }
+  if( (nS > 0) & (nI > 0)){
+    checkcontacted <- matrix(runif(nS*nI), ncol=nI)
+    contacts <- ifelse(checkcontacted < pcontact, 1,0)
+    checkinfected <- matrix(runif(nS*nI), ncol=nI)
+    infectedifcontacted <- ifelse(checkinfected < pinfect, 1, 0)
+    infected <- contacts * infectedifcontacted
+    infectednew <- ifelse(rowSums(infected)>=1,1,0) #you can only get infected once
+    newlyinfected <- c(newlyinfected, sum(infectednew))
+
     dI <- min(sum(newlyinfected), nS)
   } else {
     dI <- 0

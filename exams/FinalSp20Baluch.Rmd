@@ -1,0 +1,114 @@
+---
+title: "IE 0015 Information Systems Spring 2020 Final"
+author: "Hannah Baluch"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+
+```{r setup, echo=FALSE, message = FALSE, warning=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(magrittr)
+library(ggplot2)
+library(phonenumber)
+# replace my name with your name here and run all chunks before starting
+yourname = "Your Name Here"
+numbername = letterToNumber(yourname)
+examseed = (as.numeric(gsub("-", "", numbername, fixed = TRUE)) %% 256)
+print(paste("Name: ", yourname))
+print(Sys.time())
+```
+
+Instructions
+=============
+
+1. Enter your name in the code chunk above as the variable `yourname`
+2. Run all chunks, then knit this file to see your exam with all of its specifications. (this exam is customized for you)
+3. Read the agreement below and agree before starting.  Type your name in below the agreement to indicate your acceptance.
+4. Open MS Teams into the IE 15 team. 
+5. Take a picture of your working environment to include a clock (use time.gov if you need one).
+6. (Coding version) You have from 8:00 AM EDT to 1:00 PM (Noon) EDT to complete the exam.  I will be online in MS Teams from 8 to 12.
+6. (Written version)  You have from 10 AM to 12 PM (NOON) EDT to complete the exam.
+7. If you have a question, post that you have a question in the Team chat, and I will invite you to a private chat to answer your question. 
+8. This is exam is open book and notes. You have access to 
+    - your notes, cheetsheets
+    - the lecture notes, 
+    - all homework  and labs, 
+    -  the R for Data Science book website (https://r4ds.had.co.nz/), 
+    - anything accessible through R Studio help section 
+        -  Cheetsheets https://rstudio.com/resources/cheatsheets/
+        -  Manuals - An Introduction to R
+        -  All package documentation (vignettes and help files)
+
+- Student agreement: 	"I have not received any unauthorized aid during this <assignment/quiz/exam> in accordance with the policies outlined above _________________."   Typing your name here indicates your agreement.
+
+## COVID-19 Test Tracking [35]
+
+```{r readcoviddata, echo=TRUE, message = FALSE, warning=FALSE}
+datadirectory <- "."
+statetracking <- read_csv(file.path(datadirectory, "states_daily_4pm_et.csv"),
+col_types = cols(date = col_date(format = "%Y%m%d"),
+dateChecked = col_character(), death = col_number(),
+negative = col_number(), pending = col_number(),
+positive = col_number(), total = col_number()))
+states <- statetracking %>% 
+    filter(!state %in% c("AS", "MP", "VI")) %>%
+    select(state) %>%
+    distinct()
+
+```
+```{r choosestate, echo=TRUE, message = FALSE, warning=FALSE}
+set.seed(examseed)
+mystate = sample(states$state, size=1)
+lastdate = tail(sort(unique(statetracking$date)), 1)
+print(mystate)
+```
+
+The codechunk `covidtrackingdata` looks at testing for COVID-19 for each state and territory of the United States.  You are an analyst for the Department of Health for `r mystate` (also printed above).  The Secretary of the `r mystate` Department of Health wants to know if `r mystate` has a rate of positive results similar or different from the United States as a whole.
+
+a.  From `statetracking`, you will determine the total positive and negative tests in the United States as a whole (note that the dataset includes all 50 states, plus all territories). Write and run the code that does this and return the number of positive and the number of negative tests as of `r lastdate`.
+
+b.  From `statetracking`, write the code that finds the number of positive and the number of negative tests as of `r lastdate` and return those numbers.
+
+c.  Write a simulation that tests the two-sided null hypothesis that `r mystate` has a proportion of tests that are positive that is the same as the proportion of tests that are positive as the United States as a whole.  Use 10000 replications.  Display the results graphically as well as using numerically and interpret the results at the 0.05 level of significance. (Note: this should be a two-sided test. Remember that a state could be significantly below average or significanty above average)
+
+
+
+## FedEx Maintenance [30]
+
+```{r, echo=FALSE}
+set.seed(examseed)
+timemaintainer <- round(rnorm(1, 30, 10), digits = 1)
+timetored <- round(rnorm(1, 100, 15), digits = 1)
+print(c(timemaintainer, timetored))
+```
+In FedEx package handling facilities, there are motors are periodically checked by a maintainer who does a circuit of all motors in the facility. When they check a motor it could be green (which is good), yellow (which means that it is deteroriating and needs a low level of maintenance), or red (which means that failure is imminent and it needs to be stopped and fixed immediately).  Correcting a motor at yellow state is considerably less expensive than one that is at red.  So if the maintainer arrives after the motor becomes yellow but before the motor becomes red, FedEx saves considerable amount in maintenance.
+
+The time from when a motor becomes yellow to the time that a maintainer reaches the motor on her circuit is random exponential with mean `r timemaintainer` days.  The time that a motor stays in yellow (*time to red*) is random exponential with mean `r timetored` days.  
+
+(a) Run 10000 replications of 1000 cycles where the motor reaches yellow (i.e. the next event is either the maintainer does a check or the motor reaches red).  Plot the histogram for the times that the motor becomes red (i.e. the motor becomes red before the maintainer arrives).
+
+Note:  the `rexp` function takes a rate, which is 1/(mean time to event)
+
+
+(b) In reality, the motors rarely reach red, because the maintainer visits a motor that has turned yellow much more frequently then it turns red, so they do not have many observations how long it will take to get to red.  In fact, after a motor turns yellow, it only turns red 20\% of the time.  Use the simulation with 10,000 cycles (note this is slightly different from (a)) for each value of the time to red to find the true mean time to turn red within 10 days. Run the simulations, then plot the results and estimate the true mean time from the plot.
+
+Hint:  run the simulation, each time changing the mean time to turn red until the simulation returns a value of 20\% of cases (2000 out of 10000).
+
+Hint:  run the simulation with the mean time to turn red being multiples of 10.
+
+## PSC Therapy [35]
+
+Presbyterian Senior Care (PSC) provides physical therapy services.  Their physical therapists schedule 22 patients per day, each taking a mean of 45 and standard deviation of 15 minutes.  There are 18 staff hours available.
+
+For each patient, there is a 10\% chance of a cancellation.  In addition, there are last minute requests to be added to the schedule with Poisson distribution with mean rate = 3.5 patients.
+
+(a)  Write a simulation of one day of patients, then run that simulation for 1000 days.  What is the probability that more than 18 hours of staff time is required?  (hint: first determine how many cancellations and additions there are to the schedule, then determine how much time they take.)
+
+(b)  PSC is thinking about making another 1.5 staff hours available to create two free slots in the schedule.  What is the probability that 19.5 staff hours will be used?
+
+Note:  for (a) and (b), the ideal answer will use a data analysis, but you could also create a plot and using the plot make an estimate. Make sure you write how you used the plot (don't just mark the plot without an explaination).

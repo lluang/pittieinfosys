@@ -19,4 +19,7 @@ infosys2015.Rproj
 *.ind
 *.log
 *.out
+*.png
+*.tex
+*.zip
 *.*~
