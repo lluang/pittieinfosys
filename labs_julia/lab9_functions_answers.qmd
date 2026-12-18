@@ -1,0 +1,90 @@
+---
+title: "Lab 9: Advanced Programming — (S, s) Inventory Policy"
+author: "IE 0015 Information Systems"
+date: "2017-03-01"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `lab9FunctionsAnswers.Rmd`.*
+
+```{julia}
+using DataFrames, TidierData, Random, Statistics
+using AlgebraOfGraphics, CairoMakie
+```
+
+In an $(S, s)$ inventory policy, if inventory $I$ falls below $s$ after daily demand $d$, an order $q = S - I$ is placed to restore inventory to $S$.
+
+## Question 1 (4 pts): Single-day $(S, s)$ policy function
+
+**ANSWER**
+
+```{julia}
+function sspolicy(S, s, I, d)
+    final_i = Int(I) - Int(d)
+    shortage = final_i < 0 ? -final_i : 0
+    if final_i < s
+        orderq = S - final_i
+        endi = S
+    else
+        orderq = 0
+        endi = final_i
+    end
+    return (endi = endi, orderq = orderq, shortage = shortage)
+end
+
+println("Test 1 (S=5, s=3, I=4, d=2): ", sspolicy(5, 3, 4, 2))
+println("Test 2 (S=5, s=3, I=4, d=8): ", sspolicy(5, 3, 4, 8))
+```
+
+## Question 2 (6 pts): Evaluate four $(S, s)$ policies over 100 days
+
+Policies: `(8, 2)`, `(8, 4)`, `(10, 2)`, `(10, 4)` with daily demand $\sim \text{Uniform}\{1,\dots,10\}$ and initial inventory $= S$.
+
+**ANSWER**
+
+```{julia}
+Random.seed!(42)
+
+policies = DataFrame(S = [8, 8, 10, 10], s = [2, 4, 2, 4])
+
+function evaluate_policy(S, s; days = 100)
+    inv = S
+    invs = Vector{Int}(undef, days)
+    orders = Vector{Int}(undef, days)
+    shortages = Vector{Int}(undef, days)
+    for day in 1:days
+        demand = rand(1:10)
+        res = sspolicy(S, s, inv, demand)
+        invs[day] = res.endi
+        orders[day] = res.orderq
+        shortages[day] = res.shortage
+        inv = res.endi
+    end
+    return DataFrame(
+        day = 1:days,
+        inventory = invs,
+        orderq = orders,
+        shortageq = shortages,
+        policy = fill("S=$(S), s=$(s)", days),
+    )
+end
+
+all_sims = vcat([evaluate_policy(row.S, row.s; days = 100) for row in eachrow(policies)]...)
+
+@chain all_sims begin
+    @group_by(policy)
+    @summarize(
+        avg_inventory = mean(inventory),
+        total_shortage = sum(shortageq),
+    )
+end
+```
+
+### Daily inventory (line) and shortages (bar) across policies
+
+```{julia}
+plt_inv = data(all_sims) * mapping(:day => "Day", :inventory => "Daily Quantity", layout = :policy) * visual(Lines, color = :steelblue)
+plt_sht = data(all_sims) * mapping(:day => "Day", :shortageq => "Daily Quantity", layout = :policy) * visual(BarPlot, color = (:firebrick, 0.7))
+
+draw(plt_inv + plt_sht; figure = (; size = (900, 600)))
+```

@@ -1,0 +1,118 @@
+---
+title: "Lab 10: Probability and Simulation"
+author: "IE 0015 Information Systems"
+date: "2020-04-02"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData, Distributions, HypothesisTests & AlgebraOfGraphics) version of `Lab10ProbabilityAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Downloads, Random, Statistics, StatsBase
+using Distributions, HypothesisTests
+using AlgebraOfGraphics, CairoMakie
+```
+
+## Part 1: Bookstore (5 points)
+
+A bookstore sells a chemistry textbook (\$159) and supplement (\$41): 25% buy textbook only (\$159), 60% buy both (\$200), and 15% buy neither (\$0).
+
+### 1(a) Probability and revenue table
+
+**ANSWER**
+
+```{julia}
+bookstore = DataFrame(
+    event = ["text", "text + suppl", "none"],
+    probability = [0.25, 0.60, 0.15],
+    revenue = [159.0, 200.0, 0.0],
+)
+println("Expected revenue per student: \$", sum(bookstore.probability .* bookstore.revenue))
+bookstore
+```
+
+### 1(b)–(c) Simulate 10,000 classes of 20 students
+
+**ANSWER**
+
+```{julia}
+Random.seed!(42)
+
+function classrevenue(nstudents)
+    total = 0.0
+    for _ in 1:nstudents
+        p = rand()
+        total += p < 0.25 ? 159.0 : (p < 0.85 ? 200.0 : 0.0)
+    end
+    return total
+end
+
+nstudents = 20
+nclasses = 10_000
+chemclasses = [classrevenue(nstudents) for _ in 1:nclasses]
+
+meanchem = mean(chemclasses)
+sdchem = std(chemclasses)
+
+within_k(xs, mu, sd, k) = mean((xs .>= mu - k * sd) .& (xs .<= mu + k * sd))
+
+DataFrame(
+    metric = ["Mean", "Std Dev", "Within 1 SD", "Within 2 SD", "Within 3 SD"],
+    value = [
+        meanchem,
+        sdchem,
+        within_k(chemclasses, meanchem, sdchem, 1),
+        within_k(chemclasses, meanchem, sdchem, 2),
+        within_k(chemclasses, meanchem, sdchem, 3),
+    ],
+)
+```
+
+```{julia}
+draw(
+    data(DataFrame(revenue = chemclasses)) *
+    mapping(:revenue => "Class Revenue (\$)") *
+    AlgebraOfGraphics.histogram(bins = 30);
+    axis = (; title = "Simulated Chemistry Class Revenue (10,000 classes)", ylabel = "Results out of 10,000 samples"),
+)
+```
+
+## Part 2: NBA Player Heights
+
+Test whether NBA player heights follow a Normal distribution using skewness, kurtosis, fitted Normal MLE, Kolmogorov–Smirnov test, and a Normal Q–Q plot.
+
+**ANSWER**
+
+```{julia}
+nba = CSV.read(Downloads.download("https://www.openintro.org/data/csv/nba_heights.csv"), DataFrame)
+heights = collect(skipmissing(nba.h_in))
+
+fit_norm = fit_mle(Normal, heights)
+ks = ExactOneSampleKSTest(heights, fit_norm)
+
+DataFrame(
+    stat = ["N", "Mean (in)", "SD (in)", "Skewness", "Excess Kurtosis", "KS p-value"],
+    value = [
+        Float64(length(heights)),
+        mean(fit_norm),
+        std(fit_norm),
+        skewness(heights),
+        kurtosis(heights),
+        pvalue(ks),
+    ],
+)
+```
+
+```{julia}
+sorted_h = sort(heights)
+n = length(sorted_h)
+theo_q = [quantile(fit_norm, (i - 0.5) / n) for i in 1:n]
+qq_df = DataFrame(theoretical = theo_q, sample = sorted_h)
+
+plt_pts = data(qq_df) * mapping(:theoretical => "Theoretical Normal Quantiles (in)", :sample => "Sample Quantiles (in)") * visual(Scatter)
+plt_ref = data(qq_df) * mapping(:theoretical => "Theoretical Normal Quantiles (in)", :theoretical => "Sample Quantiles (in)") * visual(Lines, color = :firebrick)
+
+draw(plt_pts + plt_ref; axis = (; title = "Normal Q-Q Plot of NBA Player Heights"))
+```
+
+**Discussion:** The Q–Q plot closely tracks the 45-degree reference line and skewness/kurtosis are small, though NBA players are selected by position (guard, forward, center), creating a mixture rather than a single homogeneous Normal sample.

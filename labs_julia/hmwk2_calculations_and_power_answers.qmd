@@ -1,0 +1,164 @@
+---
+title: "Homework 2: Calculations and Power (CrossFit Open)"
+author: "IE 0015"
+date: "2020-02-13"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `hmwk2_CalculationsAndPowerAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData
+using AlgebraOfGraphics, CairoMakie
+```
+
+## Question 1: Convert score strings (`"0 days HH:MM:SS"` or `"MM:SS"`) to seconds
+
+```{julia}
+function texttoseconds(s)
+    ismissing(s) && return missing
+    txt = strip(String(s))
+    isempty(txt) && return missing
+    num = tryparse(Float64, txt)
+    !isnothing(num) && return num
+    m3 = match(r"(\d+):(\d+):(\d+)", txt)
+    if !isnothing(m3)
+        return 3600.0 * parse(Float64, m3.captures[1]) +
+               60.0 * parse(Float64, m3.captures[2]) +
+               parse(Float64, m3.captures[3])
+    end
+    m2 = match(r"(\d+):(\d+)", txt)
+    if !isnothing(m2)
+        return 60.0 * parse(Float64, m2.captures[1]) + parse(Float64, m2.captures[2])
+    end
+    return missing
+end
+
+println("0 days 00:08:45 -> ", texttoseconds("0 days 00:08:45"), " s")
+println("12:30           -> ", texttoseconds("12:30"), " s")
+```
+
+## Question 2 (1 pt): Anthropometric Measurements (feet & lbs)
+
+```{julia}
+m = (
+    groundtowaist = 99.0 / 2.54 / 12.0,
+    groundtoknee = 50.0 / 2.54 / 12.0,
+    kneetowaist = 49.0 / 2.54 / 12.0,
+    groundtoshoulder = 149.0 / 2.54 / 12.0,
+    handtoshoulder = 62.0 / 2.54 / 12.0,
+    chesttohand = 76.0 / 2.54 / 12.0,
+    groundtohand = 204.0 / 2.54 / 12.0,
+    elbowtoshoulder = 31.0 / 2.54 / 12.0,
+    waisttohand = 105.0 / 2.54 / 12.0,
+    bodyweight = 160.0,
+)
+```
+
+## Question 3 (2 pts): Average Power Functions (ft-lbs/sec)
+
+### 3(a) Flowchart
+
+```{mermaid}
+flowchart TD
+    A["Inputs: weight, distance, repsperround, rounds, time"] --> B["Multiply weight * distance -> work per rep (ft-lbs)"]
+    B --> C["Multiply work per rep * repsperround -> work per round"]
+    C --> D["Multiply work per round * rounds -> total work (ft-lbs)"]
+    D --> E["Divide total work / time (sec) -> avgpower (ft-lbs/sec)"]
+    E --> F["Return avgpower"]
+```
+
+### 3(b) Workout Power Functions
+
+**ANSWER**
+
+```{julia}
+avgpower(weight, distance, repsperround, rounds, time) = (weight * distance * repsperround * rounds) / time
+
+# 2017 Open workouts
+open17_1(m, boxheight, weight, time) =
+    ((10 + 20 + 30 + 40 + 50) * weight * m.groundtohand + 15 * 5 * m.bodyweight * (m.groundtowaist + boxheight)) / time
+
+open17_2(m, weight, time) =
+    ((weight + m.bodyweight) * m.kneetowaist * (50 * 12 / m.groundtowaist) * 4 +
+     (m.bodyweight / 2) * m.kneetowaist * 32 +
+     weight * m.groundtoshoulder * 32 +
+     m.bodyweight * 2 * m.handtoshoulder * 32) / time
+
+open17_3(m, time) =
+    (m.bodyweight * m.handtoshoulder * 2 * (6 + 7 + 8 + 9 + 10 + 11) * 3 +
+     m.bodyweight * m.kneetowaist +
+     m.groundtohand * (6 * 95 + 5 * 135 + 4 * 185 + 3 * 225 + 2 * 245 + 1 * 265) * 3) / time
+
+open17_4(m, height, weight, time) =
+    ((m.bodyweight + weight) * m.kneetowaist * 55 +
+     (m.bodyweight * m.kneetowaist + 20 * height) * 55 +
+     55 * 3085.96 +
+     m.bodyweight * m.elbowtoshoulder * 55) / time
+
+open17_5(m, weight, time) =
+    ((m.bodyweight * m.kneetowaist + weight * (m.kneetowaist + m.handtoshoulder)) * 90) / time
+
+# 2018 Open workouts
+open18_1(m, weight, time) = (weight * 2 * m.handtoshoulder * 10 + (m.bodyweight / 2) * m.kneetowaist * 8 + 14 * 3085.96) / time
+open18_2(m, weight, time) = ((weight + m.bodyweight) * m.kneetowaist * 55 + m.bodyweight * m.groundtowaist * 55) / time
+open18_3(m, ohs_w, db_w, time) =
+    ((m.bodyweight * m.kneetowaist + ohs_w * (m.kneetowaist + m.handtoshoulder)) * 20 +
+     m.bodyweight * 2 * m.handtoshoulder * 24 +
+     db_w * m.groundtohand * 20) / time
+open18_4(m, w1, w2, time) =
+    (((m.bodyweight + w1) * m.kneetowaist + (m.bodyweight + w2) * m.kneetowaist) * 45 +
+     m.bodyweight * 2 * m.elbowtoshoulder * 45) / time
+open18_5(m, weight, time) =
+    (((m.bodyweight + weight) * m.kneetowaist + weight * m.handtoshoulder) * 63 +
+     m.bodyweight * m.chesttohand * 63) / time
+```
+
+## Question 4 (5 pts): Average power & rank distributions for Windy City CrossFit
+
+**ANSWER**
+
+```{julia}
+athletes_2019 = CSV.read("../data/2019_opens_athletes.csv", DataFrame; types = Dict("competitorid" => String))
+windy_ids = Set(@chain athletes_2019 begin
+    @filter(!ismissing(division) && division == "Men" && !ismissing(affiliatename) && affiliatename == "Windy City CrossFit")
+    _.competitorid
+end)
+
+scores_2019 = CSV.read("../data/2019_opens_scores.csv", DataFrame; types = Dict("competitorid" => String))
+
+function workout_power(ord, t)
+    ord == 1 && return open18_1(m, 50.0, t)
+    ord == 2 && return open18_2(m, 100.0, t)
+    ord == 3 && return open18_3(m, 115.0, 50.0, t)
+    ord == 4 && return open18_4(m, 155.0, 205.0, t)
+    ord == 5 && return open18_5(m, 95.0, t)
+    return missing
+end
+
+windy_scores = @chain scores_2019 begin
+    @filter(competitorid in !!windy_ids && !ismissing(time) && time > 0 && !ismissing(ordinal))
+    @mutate(
+        workout = "19." .* string.(ordinal),
+        est_power = workout_power.(ordinal, Float64.(time)),
+    )
+end
+```
+
+```{julia}
+draw(
+    data(@filter(windy_scores, !ismissing(est_power))) *
+    mapping(:workout => "Workout", :est_power => "ft-lbs / sec") *
+    visual(BoxPlot);
+    axis = (; title = "Distribution of Estimated Average Power by Workout"),
+)
+```
+
+```{julia}
+draw(
+    data(@filter(windy_scores, !ismissing(rank))) *
+    mapping(:workout => "Workout", :rank => "Rank") *
+    visual(BoxPlot);
+    axis = (; title = "Distribution of Rank by Workout"),
+)
+```

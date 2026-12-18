@@ -1,0 +1,115 @@
+---
+title: "Homework 1: Data Manipulation"
+author: "IE 0015"
+date: "2018-02-14"
+engine: julia
+---
+
+*Julia (DataFrames & TidierData) version of `hmwk1_DatamanipulationAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Downloads
+
+who = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/who.csv"), DataFrame; missingstring = ["", "NA"])
+population = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/population.csv"), DataFrame; missingstring = ["", "NA"])
+
+last(who, 6)
+```
+
+## Question 1 (4 pts): Tidy the `who` dataset (years > 2010)
+
+**ANSWER**
+
+```{julia}
+subgroup_cols = [Symbol(c) for c in names(who) if startswith(c, "new")]
+
+who_new = @chain who begin
+    @filter(year > 2010)
+    select(:country, :iso2, :iso3, :year, subgroup_cols...)
+end
+
+tidywho = @pivot_longer(who_new, new_sp_m014:newrel_f65, names_to = "subgroup", values_to = "cases")
+last(tidywho, 20)
+```
+
+## Question 2 (10 pts): Parse `diagnosismode`, `gender`, and `agerange` from `subgroup`
+
+### 2(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Read subgroup value (e.g. new_sp_m2534 or newrel_f014)"] --> B["Strip leading 'new' and optional '_'"]
+    B --> C["Split on '_' into [mode, gender+age]"]
+    C --> D["First token -> diagnosismode (sp, sn, ep, rel)"]
+    C --> E["Last token -> gender+age"]
+    E --> F["First char -> gender (m or f)"]
+    E --> G["Remaining chars -> agerange"]
+    D --> H["Add diagnosismode, gender, agerange columns"]
+    F --> H
+    G --> H
+```
+
+### 2(b) Implementation
+
+**ANSWER**
+
+```{julia}
+function parse_subgroup(s)
+    clean = replace(String(s), r"^new_?" => "")
+    parts = split(clean, "_")
+    mode = String(parts[1])
+    ga = String(parts[end])
+    return (diagnosismode = mode, gender = ga[1:1], agerange = ga[2:end])
+end
+
+parsed = parse_subgroup.(tidywho.subgroup)
+tidywho2010 = copy(tidywho)
+tidywho2010.diagnosismode = [p.diagnosismode for p in parsed]
+tidywho2010.gender = [p.gender for p in parsed]
+tidywho2010.agerange = [p.agerange for p in parsed]
+
+first(@select(tidywho2010, country, iso3, year, agerange, gender, diagnosismode, cases), 10)
+```
+
+## Question 3 (6 pts): Annual TB diagnosis rate per 100,000 by country & diagnosis mode
+
+### 3(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Start with tidywho2010"] --> B["Group by country, iso3, year, diagnosismode"]
+    B --> C["Summarize newcases = sum(skipmissing(cases))"]
+    C --> D["Left join population on (country, year)"]
+    D --> E["Mutate rate = newcases / population * 100,000"]
+    E --> F["Order and display last 15 rows"]
+```
+
+### 3(b)–(c) Implementation
+
+**ANSWER**
+
+```{julia}
+@chain tidywho2010 begin
+    @group_by(country, iso3, year, diagnosismode)
+    @summarize(newcases = sum(skipmissing(cases)))
+    @ungroup
+    @left_join(population, (country, year))
+    @mutate(rate = newcases / population * 100_000)
+    @arrange(country, year, diagnosismode)
+    last(15)
+end
+```
+
+Alternative aggregated across all diagnosis modes:
+
+```{julia}
+@chain tidywho2010 begin
+    @group_by(country, year)
+    @summarize(newcases = sum(skipmissing(cases)))
+    @ungroup
+    @left_join(population, (country, year))
+    @mutate(rate = newcases / population * 100_000)
+    @arrange(country, year)
+    last(15)
+end
+```

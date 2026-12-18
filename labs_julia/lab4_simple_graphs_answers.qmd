@@ -1,0 +1,105 @@
+---
+title: "Lab 4: Simple Graphs with AlgebraOfGraphics"
+author: "IE 0015 Information Systems"
+date: "2020-01-30"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `lab4SimpleGraphsAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Random
+using AlgebraOfGraphics, CairoMakie
+
+FemPreg = CSV.read("../data/nsfgFemPreg.csv", DataFrame; missingstring = ["", "NA"])
+```
+
+## Question 1 (4 pts): Pregnancy length histograms by outcome
+
+Plot histograms of `PRGLNGTH` for:
+
+1. Live births (`OUTCOME == 1`)
+2. Current pregnancies (`OUTCOME == 6`)
+3. Miscarriages (`OUTCOME == 4`)
+
+**ANSWER**
+
+```{julia}
+live_births = @filter(FemPreg, !ismissing(OUTCOME) && OUTCOME == 1 && !ismissing(PRGLNGTH))
+draw(
+    data(live_births) * mapping(:PRGLNGTH => "Pregnancy length (weeks)") * AlgebraOfGraphics.histogram(bins = 30);
+    axis = (; title = "Pregnancy length - Live births", ylabel = "Number of live births"),
+)
+```
+
+```{julia}
+current_preg = @filter(FemPreg, !ismissing(OUTCOME) && OUTCOME == 6 && !ismissing(PRGLNGTH))
+draw(
+    data(current_preg) * mapping(:PRGLNGTH => "Pregnancy length (weeks)") * AlgebraOfGraphics.histogram(bins = 30);
+    axis = (; title = "Current pregnancy", ylabel = "Count"),
+)
+```
+
+```{julia}
+miscarriages = @filter(FemPreg, !ismissing(OUTCOME) && OUTCOME == 4 && !ismissing(PRGLNGTH))
+draw(
+    data(miscarriages) * mapping(:PRGLNGTH => "Pregnancy length (weeks)") * AlgebraOfGraphics.histogram(bins = 30);
+    axis = (; title = "Miscarriages", ylabel = "Count"),
+)
+```
+
+**Interpretation:** Miscarriages occur predominantly within the first 20 weeks of pregnancy.
+
+## Question 2 (6 pts): Birth weight and birth order
+
+`BIRTHWGT_LB1` represents birth weight in pounds (first child of pregnancy) and `pregordr` indicates pregnancy order. Filter out missing values and `>= 99` sentinel codes.
+
+**ANSWER**
+
+```{julia}
+Random.seed!(42)
+birthweightdata = @chain FemPreg begin
+    @filter(!ismissing(BIRTHWGT_LB1) && BIRTHWGT_LB1 < 99 && !ismissing(pregordr))
+    @mutate(
+        pregordr_str = string.(pregordr),
+        pregordr_jitter = Float64.(pregordr) .+ (rand(length(pregordr)) .- 0.5) .* 0.4,
+    )
+end
+```
+
+### 2(b) Boxplot of birthweight by pregnancy order
+
+```{julia}
+draw(
+    data(birthweightdata) *
+    mapping(:pregordr => nonnumeric => "Pregnancy order", :BIRTHWGT_LB1 => "Birthweight (lbs)") *
+    visual(BoxPlot);
+    axis = (; title = "Birthweight by pregnancy order"),
+)
+```
+
+### 2(c) Jitter plot of birthweight by pregnancy order
+
+```{julia}
+draw(
+    data(birthweightdata) *
+    mapping(:pregordr_jitter => "Pregnancy order", :BIRTHWGT_LB1 => "Birthweight (lbs)") *
+    visual(Scatter, markersize = 4);
+    axis = (; title = "Birthweight by pregnancy order - jitter plot"),
+)
+```
+
+### 2(d) Jitter plot with low alpha (`alpha = 1/20`)
+
+```{julia}
+draw(
+    data(birthweightdata) *
+    mapping(:pregordr_jitter => "Pregnancy order", :BIRTHWGT_LB1 => "Birthweight (lbs)") *
+    visual(Scatter, markersize = 4, alpha = 0.05);
+    axis = (; title = "Birthweight by pregnancy order - jitter plot with alpha"),
+)
+```
+
+### 2(e)–(f) Discussion
+
+There are many missing values in `BIRTHWGT_LB1` because pregnancies that do not result in live births (e.g., miscarriages or ongoing pregnancies) do not have a recorded birth weight.

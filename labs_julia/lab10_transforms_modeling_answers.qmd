@@ -1,0 +1,124 @@
+---
+title: "Lab 10: Transforms and Modeling"
+author: "IE 0015 Information Systems"
+date: "2017-03-01"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData, GLM & AlgebraOfGraphics) version of `lab10TransformsModelingAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, GLM, Statistics, StatsBase
+using AlgebraOfGraphics, CairoMakie
+
+ss12ppa_raw = CSV.read(
+    "../data/ss12ppaPittsburgh01701.csv",
+    DataFrame;
+    types = Dict("SCHL" => String, "PINCP" => String),
+)
+```
+
+## Question 1 (2 pts): Recode Educational Attainment (`SCHL`) and Citizenship (`CIT`)
+
+**ANSWER**
+
+```{julia}
+edu_map = Dict(
+    "bb" => 0, "01" => 0, "02" => 0, "03" => 0,
+    "04" => 1, "05" => 2, "06" => 3, "07" => 4, "08" => 5, "09" => 6,
+    "10" => 7, "11" => 8, "12" => 9, "13" => 10, "14" => 11, "15" => 12,
+    "16" => 12, "17" => 12, "18" => 12, "19" => 13, "20" => 14,
+    "21" => 16, "22" => 18, "23" => 19, "24" => 21,
+    "1" => 0, "2" => 0, "3" => 0, "4" => 1, "5" => 2, "6" => 3, "7" => 4, "8" => 5, "9" => 6,
+)
+
+cit_map = Dict(
+    1 => "Born in the U.S.",
+    2 => "Born in Puerto Rico, Guam, U.S.V.I., or the N. Marianas",
+    3 => "Born abroad of American parent(s)",
+    4 => "U.S. citizen by naturalization",
+    5 => "Not a citizen of the U.S.",
+)
+
+parse_pincp(v) = ismissing(v) || v == "bbbbbb" || isempty(strip(String(v))) ? missing : tryparse(Float64, strip(String(v)))
+
+ss12ppa_recoded = copy(ss12ppa_raw)
+ss12ppa_recoded.attainment = [ismissing(s) ? missing : get(edu_map, strip(String(s)), missing) for s in ss12ppa_raw.SCHL]
+ss12ppa_recoded.citizenship = [ismissing(c) ? missing : get(cit_map, c, missing) for c in ss12ppa_raw.CIT]
+ss12ppa_recoded.pincp_num = parse_pincp.(ss12ppa_raw.PINCP)
+```
+
+## Question 2 (4 pts): Filter `PINCP > 0` and transform variables
+
+```{mermaid}
+flowchart TD
+    A["Start with recoded ss12ppa dataset"] --> B["Filter valid numeric PINCP > 0 and non-missing AGEP, attainment, citizenship, COW"]
+    B --> C["Compute lPINCP = log(PINCP)"]
+    B --> D["Compute age01 = (AGEP - min) / (max - min)"]
+    B --> E["Compute zSCHL = (attainment - mean) / sd"]
+    C --> F["Add transformed columns to ss12ppa"]
+    D --> F
+    E --> F
+    F --> G["Plot histograms of lPINCP, age01, and zSCHL"]
+```
+
+**ANSWER**
+
+```{julia}
+rescale01(x) = (x .- minimum(x)) ./ (maximum(x) - minimum(x))
+zscore_vec(x) = (x .- mean(x)) ./ std(x)
+
+ss12ppa = @chain ss12ppa_recoded begin
+    @filter(!ismissing(pincp_num) && pincp_num > 0 && !ismissing(attainment) && !ismissing(AGEP) && !ismissing(citizenship) && !ismissing(COW))
+    @mutate(
+        lPINCP = log(Float64(pincp_num)),
+        RAC1P_str = string(RAC1P),
+        SEX_str = string(SEX),
+        COW_str = string(COW),
+    )
+end
+ss12ppa.age01 = rescale01(Float64.(ss12ppa.AGEP))
+ss12ppa.zSCHL = zscore_vec(Float64.(ss12ppa.attainment))
+```
+
+```{julia}
+draw(data(ss12ppa) * mapping(:lPINCP => "Log of income") * AlgebraOfGraphics.histogram(bins = 30); axis = (; title = "Histogram of Log Personal Income"))
+```
+
+```{julia}
+draw(data(ss12ppa) * mapping(:age01 => "Rescaled age (0-1)") * AlgebraOfGraphics.histogram(bins = 30); axis = (; title = "Histogram of Rescaled Age"))
+```
+
+```{julia}
+draw(data(ss12ppa) * mapping(:zSCHL => "Z score of educational attainment") * AlgebraOfGraphics.histogram(bins = 20); axis = (; title = "Histogram of Educational Attainment Z-Score"))
+```
+
+## Question 3 (4 pts): Linear regression model & isolating citizenship
+
+**ANSWER**
+
+```{julia}
+lmincome = lm(@formula(pincp_num ~ citizenship + RAC1P_str + SEX_str + COW_str + age01 + attainment), ss12ppa)
+println("R² = ", round(r2(lmincome), digits = 4), ", Adj R² = ", round(adjr2(lmincome), digits = 4))
+coeftable(lmincome)
+```
+
+### 3(b) Data grid isolating `citizenship`
+
+Hold numeric predictors at their medians and categorical predictors at their modes, then predict `PINCP` for each `citizenship` category.
+
+```{julia}
+cits = sort(unique(ss12ppa.citizenship))
+grid = DataFrame(
+    citizenship = cits,
+    RAC1P_str = fill(mode(ss12ppa.RAC1P_str), length(cits)),
+    SEX_str = fill(mode(ss12ppa.SEX_str), length(cits)),
+    COW_str = fill(mode(ss12ppa.COW_str), length(cits)),
+    age01 = fill(median(ss12ppa.age01), length(cits)),
+    attainment = fill(median(Float64.(ss12ppa.attainment)), length(cits)),
+)
+grid[!, :pred_income] = predict(lmincome, grid)
+select(grid, :citizenship, :pred_income)
+```
+
+**3(c) Discussion:** After controlling for age, education, race, sex, and class of worker, naturalized U.S. citizens show higher predicted incomes than other categories, and citizenship differences are largely modest once socioeconomic factors are accounted for.

@@ -1,0 +1,118 @@
+---
+title: "Lab 9: Dates - COVID-19 in the U.S."
+author: "Louis Luangkesorn"
+date: "2020-03-26"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `lab9COVIDdatessolution.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Dates
+using AlgebraOfGraphics, CairoMakie
+
+datadirectory = "../data/csse_covid_19_daily_reports"
+datafiles = sort(filter(f -> endswith(f, ".csv"), readdir(datadirectory)))
+
+function read_daily(fname)
+    df = CSV.read(
+        joinpath(datadirectory, fname),
+        DataFrame;
+        types = Dict("Last Update" => String, "Province/State" => String, "Country/Region" => String),
+    )
+    return select(df, Symbol("Province/State"), Symbol("Country/Region"), Symbol("Last Update"), :Confirmed, :Deaths, :Recovered)
+end
+
+coviddaily = vcat([read_daily(f) for f in datafiles[50:min(60, length(datafiles))]]...)
+first(coviddaily, 5)
+```
+
+## Question 1 (5 pts): Convert date types
+
+Extract the date component (`YYYY-MM-DD`) from `"Last Update"` into a `Date` column (`datetype`).
+
+**ANSWER**
+
+```{julia}
+parse_date(s) = ismissing(s) ? missing : Date(first(String(s), 10), dateformat"yyyy-mm-dd")
+
+rename!(coviddaily, Symbol("Province/State") => :ProvinceState, Symbol("Country/Region") => :CountryRegion, Symbol("Last Update") => :LastUpdate)
+coviddaily = @mutate(coviddaily, datetype = parse_date.(LastUpdate))
+first(@select(coviddaily, LastUpdate, datetype), 5)
+```
+
+## Question 2 (6 pts): Filter U.S. states (excluding cruise ships)
+
+```{mermaid}
+flowchart TD
+    A["Read coviddaily row"] --> B{"CountryRegion == 'US'?"}
+    B -->|No| X["Exclude row"]
+    B -->|Yes| C{"ProvinceState matches 'Princess' or '[Cc]ruise'?"}
+    C -->|Yes| X
+    C -->|No| D{"CountryRegion matches '[Cc]ruise'?"}
+    D -->|Yes| X
+    D -->|No| E["Keep row in covidus"]
+```
+
+**ANSWER**
+
+```{julia}
+is_cruise(s) = !ismissing(s) && (occursin("Princess", String(s)) || occursin(r"[Cc]ruise", String(s)))
+
+covidus_raw = @chain coviddaily begin
+    @filter(!ismissing(CountryRegion) && CountryRegion == "US")
+    @filter(!is_cruise.(ProvinceState) && !is_cruise.(CountryRegion))
+end
+first(covidus_raw, 5)
+```
+
+## Question 3 (9 pts): SIR conversion and top 6 U.S. states
+
+- `Removed = Deaths + Recovered`
+- `Infected = Confirmed - Deaths - Recovered`
+
+**ANSWER**
+
+```{julia}
+covidus = @chain covidus_raw begin
+    @filter(!ismissing(ProvinceState) && !ismissing(datetype))
+    @group_by(ProvinceState, datetype)
+    @summarize(
+        Confirmed = sum(skipmissing(Confirmed)),
+        Deaths = sum(skipmissing(Deaths)),
+        Recovered = sum(skipmissing(Recovered)),
+    )
+    @ungroup
+    @mutate(
+        Removed = Deaths + Recovered,
+        Infected = Confirmed - Deaths - Recovered,
+    )
+    @arrange(ProvinceState, datetype)
+end
+
+topstates = @chain covidus begin
+    @group_by(ProvinceState)
+    @summarize(MaxConfirmed = maximum(Confirmed))
+    @arrange(desc(MaxConfirmed))
+    @slice(1:6)
+end
+```
+
+### 3(c) Plot Infected and Removed over time for the top 6 states
+
+```{julia}
+top_set = Set(topstates.ProvinceState)
+
+covidtop6_long = @chain covidus begin
+    @filter(ProvinceState in !!top_set)
+    @select(ProvinceState, datetype, Infected, Removed)
+    @pivot_longer(Infected:Removed, names_to = "Compartment", values_to = "Cases")
+end
+
+draw(
+    data(covidtop6_long) *
+    mapping(:datetype => "Date", :Cases => "Cases", color = :Compartment, layout = :ProvinceState) *
+    visual(Lines);
+    figure = (; size = (950, 550)),
+)
+```

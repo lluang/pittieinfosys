@@ -1,0 +1,127 @@
+---
+title: "Homework 1: Queries and Joins (CrossFit Open)"
+author: "IE 0015"
+date: "2020-02-12"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `hmwk1_QueriesJoinsAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Statistics
+using AlgebraOfGraphics, CairoMakie
+
+athletes_2019 = CSV.read(
+    "../data/2019_opens_athletes.csv",
+    DataFrame;
+    types = Dict("competitorid" => String, "affiliateid" => String),
+)
+
+athletes_2020 = CSV.read(
+    "../data/2020_opens_athletes.csv",
+    DataFrame;
+    types = Dict("competitorid" => String, "affiliateid" => String),
+)
+```
+
+## Question 1 (20 pts): Repeat athletes, affiliates, and rank improvement
+
+Identify athletes in the main `"Women"` division who competed in both 2019 and 2020, build the affiliate list, count repeat athletes by affiliate, and compute rank improvement (`overallrank_2019 - overallrank_2020`).
+
+**ANSWER**
+
+```{julia}
+women_2019 = @chain athletes_2019 begin
+    @filter(!ismissing(division) && division == "Women")
+    @select(competitorid, competitorname, overallrank)
+    @rename(overallrank_2019 = overallrank)
+end
+
+women_2020 = @chain athletes_2020 begin
+    @filter(!ismissing(division) && division == "Women")
+    @select(competitorid, affiliateid, affiliatename, countryoforigincode, overallrank)
+    @rename(overallrank_2020 = overallrank)
+end
+
+repeat_athletes = @chain women_2020 begin
+    @inner_join(women_2019, competitorid)
+    @filter(!ismissing(overallrank_2019) && !ismissing(overallrank_2020))
+    @mutate(improvement = Float64.(overallrank_2019) .- Float64.(overallrank_2020))
+end
+
+first(repeat_athletes, 6)
+```
+
+```{julia}
+athletes_affiliates = @chain repeat_athletes begin
+    @filter(!ismissing(countryoforigincode) && countryoforigincode == "US")
+    @filter(!ismissing(affiliatename) && !isempty(affiliatename))
+end
+
+@chain athletes_affiliates begin
+    @group_by(affiliatename)
+    @summarize(numberrepeatathletes = n())
+    @arrange(desc(numberrepeatathletes))
+    first(10)
+end
+```
+
+## Question 2 (10 pts): Top 10 US affiliates — count, mean improvement, and SD of improvement
+
+**ANSWER**
+
+```{julia}
+top10 = @chain athletes_affiliates begin
+    @group_by(affiliatename, affiliateid, countryoforigincode)
+    @summarize(
+        athletes_count = n(),
+        average_improve = mean(improvement),
+        sd_improve = std(improvement),
+    )
+    @ungroup
+    @arrange(desc(athletes_count))
+    @slice(1:10)
+end
+```
+
+## Question 3 (10 pts): Boxplot of rank improvement for the top 10 affiliates
+
+**ANSWER**
+
+```{julia}
+top10_names = Set(top10.affiliatename)
+athletestop10 = @filter(athletes_affiliates, affiliatename in !!top10_names)
+
+draw(
+    data(athletestop10) *
+    mapping(:affiliatename => "Affiliate Name", :improvement => "Improvement in Rank") *
+    visual(BoxPlot);
+    figure = (; size = (900, 500)),
+    axis = (; title = "Improvement in Top 10 US Affiliates (2019 to 2020 CrossFit Open)", xticklabelrotation = pi / 3),
+)
+```
+
+## Question 4 (10 pts): Deep dive on the #1 affiliate for its head coach
+
+**ANSWER**
+
+```{julia}
+top_name = top10.affiliatename[1]
+top_affiliate = @filter(athletestop10, affiliatename == !!top_name)
+
+draw(
+    data(top_affiliate) *
+    mapping(:improvement => "Improvement in rank (2019 to 2020)") *
+    AlgebraOfGraphics.histogram(bins = 15);
+    axis = (; title = "Improvement in Athletes — $(top_name)", ylabel = "Number of athletes"),
+)
+```
+
+```{julia}
+draw(
+    data(top_affiliate) *
+    mapping(:overallrank_2019 => "Rank in 2019", :overallrank_2020 => "Rank in 2020") *
+    visual(Scatter);
+    axis = (; title = "2019 vs 2020 Rank — $(top_name)"),
+)
+```

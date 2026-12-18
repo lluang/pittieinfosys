@@ -1,0 +1,57 @@
+---
+title: "Lab 8: Character Strings"
+author: "IE 0015 Information Systems"
+date: "2020-02-27"
+engine: julia
+---
+
+*Julia (DataFrames & TidierData) version of `lab8CharactersAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData
+
+titanic = CSV.read("../data/titanictrain.csv", DataFrame)
+```
+
+## Question 1 (3 pts): Process Map for Extracting Passenger Titles
+
+**ANSWER**
+
+1. Locate the comma after the last name in `Name`.
+2. Start two characters after the comma (`", "`).
+3. Match through the period (`.`) terminating the title.
+
+```{mermaid}
+flowchart TD
+    A["Read passenger Name string"] --> B["Locate ', ' after last name"]
+    B --> C["Match capitalized word ending in '.'"]
+    C --> D["Extract matched title substring"]
+    D --> E["Return Title"]
+```
+
+## Question 2 (5 pts): Extract titles and list unique values
+
+**ANSWER**
+
+```{julia}
+function get_title(name)
+    ismissing(name) && return missing
+    m = match(r", ([A-Z][a-z]*\.)", String(name))
+    return isnothing(m) ? missing : m.captures[1]
+end
+
+titanic = @mutate(titanic, Title = get_title.(Name))
+unique(titanic.Title)
+```
+
+## Question 3 (2 pts): Count passengers per title
+
+**ANSWER**
+
+```{julia}
+@chain titanic begin
+    @group_by(Title)
+    @summarize(count = n())
+    @arrange(desc(count))
+end
+```

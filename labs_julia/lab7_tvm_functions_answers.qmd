@@ -1,0 +1,110 @@
+---
+title: "Lab 7: Time Value of Money Functions"
+author: "Louis Luangkesorn"
+date: "2020-02-21"
+engine: julia
+---
+
+*Julia (DataFrames & TidierData) version of `lab7TVMFunctionsAnswers.Rmd`.*
+
+```{julia}
+using DataFrames, TidierData
+
+project = DataFrame(
+    project = ["A", "B", "C", "D", "E"],
+    r = [0.10, 0.12, 0.08, 0.08, 0.12],
+    investment = [3.0, 4.0, 5.0, 3.0, 3.0],
+    paymentvalue = [1.0, 1.0, 2.0, 1.5, 1.0],
+    years = [5, 8, 5, 4, 6],
+)
+```
+
+## Time Value of Money
+
+$$PV = \frac{FV}{(1 + r)^t}, \qquad FV = PV(1 + r)^t$$
+
+## Question 1 (2 pts): Write TVM functions
+
+### 1(a) Present Value Flowchart
+
+```{mermaid}
+flowchart TD
+    A["Inputs: FV, r, t"] --> B["Compute discount base: 1 + r"]
+    B --> C["Raise to power t: (1 + r)^t"]
+    C --> D["Divide FV by (1 + r)^t"]
+    D --> E["Return PV"]
+```
+
+### 1(b)–(e) Implementation
+
+**ANSWER**
+
+```{julia}
+"""
+    pvm(fv, r, t)
+
+Calculate Present Value given Future Value `fv`, interest rate `r`, and time periods `t`.
+"""
+pvm(fv, r, t) = fv / ((1 + r)^t)
+
+"""
+    fvm(pv, r, t)
+
+Calculate Future Value given Present Value `pv`, interest rate `r`, and time periods `t`.
+"""
+fvm(pv, r, t) = pv * ((1 + r)^t)
+
+pv1000 = pvm(1000, 0.0853, 25)
+fv1200 = fvm(1200, 0.08, 2)
+println("PV(\$1000, 8.53%, 25 yrs) = ", round(pv1000, digits = 2))
+println("FV(\$1200, 8.00%,  2 yrs) = ", round(fv1200, digits = 2))
+```
+
+## Question 2 (4 pts): Bond valuation
+
+### 2(a) Bond Valuation Flowchart
+
+```{mermaid}
+flowchart TD
+    A["Inputs: payment, npayments, payout, maturitytime, r"] --> B["Call pvm(payment, r, t) for t = 1..npayments"]
+    B --> C["Sum discounted coupon payments -> paymentvalue"]
+    A --> D["Call pvm(payout, r, maturitytime) -> payoutvalue"]
+    C --> E["Add paymentvalue + payoutvalue"]
+    D --> E
+    E --> F["Return Bond PV"]
+```
+
+### 2(b)–(c) Implementation
+
+**ANSWER**
+
+```{julia}
+"""
+    bondvalue(payment, npayments, payout, maturitytime, r)
+
+Calculate the present value of a bond with periodic `payment` for `npayments` periods,
+final `payout` at `maturitytime`, and discount rate `r`.
+"""
+function bondvalue(payment, npayments, payout, maturitytime, r)
+    payment_pv = sum(pvm(payment, r, t) for t in 1:npayments)
+    payout_pv = pvm(payout, r, maturitytime)
+    return payment_pv + payout_pv
+end
+
+println("Bond PV (\$100 x 3 yrs + \$1000 @ 10%) = ", round(bondvalue(100, 3, 1000, 3, 0.10), digits = 2))
+```
+
+## Question 3 (4 pts): Value of projects
+
+Calculate the Net Present Value (NPV) of each project and identify the best combination within an \$8 million budget.
+
+**ANSWER**
+
+```{julia}
+project_npv = @chain project begin
+    @mutate(npv = bondvalue.(paymentvalue, years, 0.0, years, r) .- investment)
+    @arrange(desc(npv))
+end
+```
+
+**Conclusion:** Within an \$8 million budget, **Projects C (\$5M) and D (\$3M)** cost \$8M total and achieve the highest combined Net Present Value.

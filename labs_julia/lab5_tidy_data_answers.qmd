@@ -1,0 +1,112 @@
+---
+title: "Lab 5: Tidy Data in Julia"
+author: "IE 0015"
+date: "2020-02-06"
+engine: julia
+---
+
+*Julia (DataFrames & TidierData) version of `Lab5TidyDataAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Downloads
+
+who = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/who.csv"), DataFrame; missingstring = ["", "NA"])
+population = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/population.csv"), DataFrame; missingstring = ["", "NA"])
+
+last(who, 6)
+```
+
+```{julia}
+last(population, 6)
+```
+
+## Question 1 (2 pts)
+
+- **Single observation:** The number of TB cases within a specific age range and gender in a single country in a single year.
+- **Why not tidy:** Multiple columns encode values of variables (diagnosis mode, gender, age range) rather than each observation occupying its own row.
+- **Why organized this way:** Wide format makes it easy for a human reader to inspect all subgroups for a country-year in one row.
+
+### 1(d) Process Map to Tidy `who`
+
+```{mermaid}
+flowchart TD
+    A["Load wide WHO dataset"] --> B["Select country, iso3, year, and new_sp_* columns"]
+    B --> C["Pivot longer: collapse new_sp_* names into genderage and values into cases"]
+    C --> D["Sort by country and year"]
+    D --> E["Output tidywho dataset"]
+```
+
+## Question 2 (4 pts): Tidy data & annual smear-positive TB rates
+
+### 2(a) Pivot longer into `tidywho` and display the last 6 rows
+
+**ANSWER**
+
+```{julia}
+sp_cols = [
+    :new_sp_m014, :new_sp_m1524, :new_sp_m2534, :new_sp_m3544,
+    :new_sp_m4554, :new_sp_m5564, :new_sp_m65,
+    :new_sp_f014, :new_sp_f1524, :new_sp_f2534, :new_sp_f3544,
+    :new_sp_f4554, :new_sp_f5564, :new_sp_f65,
+]
+
+who_new_sp = select(who, :country, :iso3, :year, sp_cols...)
+
+tidywho = @chain who_new_sp begin
+    @pivot_longer(new_sp_m014:new_sp_f65, names_to = "genderage", values_to = "cases")
+    @arrange(country, year)
+end
+
+last(tidywho, 6)
+```
+
+### 2(b) Process Map for Annual Smear-Positive Rate per Million (2010–2012)
+
+```{mermaid}
+flowchart TD
+    A["Start with tidywho"] --> B["Filter year in (2010, 2011, 2012)"]
+    B --> C["Group by country, iso3, year"]
+    C --> D["Summarize spcases = sum(skipmissing(cases))"]
+    D --> E["Left join population on (country, year)"]
+    E --> F["Mutate sprate = spcases / population * 1,000,000"]
+    F --> G["Display last 9 rows"]
+```
+
+### 2(c) Implementation
+
+```{julia}
+ratesp = @chain tidywho begin
+    @filter(year in (2010, 2011, 2012))
+    @group_by(country, iso3, year)
+    @summarize(spcases = sum(skipmissing(cases)))
+    @left_join(population, (country, year))
+    @mutate(sprate = spcases / population * 1_000_000)
+    @arrange(country, year)
+end
+
+last(ratesp, 9)
+```
+
+## Question 3 (4 pts): Wide table with one row per country (2010, 2011, 2012)
+
+### 3(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Start with ratesp (country, iso3, year, sprate)"] --> B["Select country, iso3, year, sprate"]
+    B --> C["Pivot wider: spread year into columns (2010, 2011, 2012) with sprate values"]
+    C --> D["Arrange by country and display last 6 rows"]
+```
+
+### 3(b) Implementation
+
+**ANSWER**
+
+```{julia}
+@chain ratesp begin
+    @select(country, iso3, year, sprate)
+    @pivot_wider(names_from = year, values_from = sprate)
+    @arrange(country)
+    last(6)
+end
+```

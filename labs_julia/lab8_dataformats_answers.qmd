@@ -1,0 +1,90 @@
+---
+title: "Lab 8: Dates and Formats"
+author: "IE 0015 Information Systems"
+date: "2020-02-01"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `lab8DataformatsAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Dates, Downloads
+using AlgebraOfGraphics, CairoMakie
+
+beaver1 = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/datasets/beaver1.csv"), DataFrame)
+beaver2 = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/datasets/beaver2.csv"), DataFrame)
+
+describe(beaver1)
+```
+
+## Question 1 (2 pts): Calculate the date for each record
+
+Add `day` to December 31, 1989 (so January 1, 1990 = day 1) and list the unique dates represented in each file.
+
+**ANSWER**
+
+```{julia}
+origin = Date(1989, 12, 31)
+beaver1 = @mutate(beaver1, date = !!origin .+ Day.(day))
+beaver2 = @mutate(beaver2, date = !!origin .+ Day.(day))
+
+println("Beaver 1 dates: ", unique(beaver1.date))
+println("Beaver 2 dates: ", unique(beaver2.date))
+```
+
+## Question 2 (3 pts): Parse 24-hour clock timestamps
+
+### 2(a)–(b) Algorithm & Process Map
+
+The `time` column stores 24-hour clock times as integers of varying width (1 to 4 digits). Left-pad with zeros to 4 characters (`lpad(string(t), 4, '0')`) and parse with format `"HHMM"`.
+
+```{mermaid}
+flowchart TD
+    A["Read integer time value (1 to 4 digits)"] --> B["Left-pad with zeros to 4 chars: lpad(string(t), 4, '0')"]
+    B --> C["Parse as Time using format 'HHMM'"]
+    C --> D["Store formatted Time (HH:MM)"]
+```
+
+### 2(c) Implementation
+
+**ANSWER**
+
+```{julia}
+parse_hhmm(t) = Time(lpad(string(Int(t)), 4, '0'), dateformat"HHMM")
+
+beaver1 = @mutate(beaver1, time1 = parse_hhmm.(time))
+first(@select(beaver1, day, time, date, time1, temp), 6)
+```
+
+## Question 3 (2 pts): Filter Titanic passengers
+
+Using `../data/titanictrain.csv`, list passengers who embarked in Queenstown (`"Q"`), are female, and are known to be under age 19.
+
+**ANSWER**
+
+```{julia}
+titanic = CSV.read("../data/titanictrain.csv", DataFrame)
+
+@chain titanic begin
+    @filter(!ismissing(Embarked) && Embarked == "Q")
+    @filter(!ismissing(Sex) && Sex == "female")
+    @filter(!ismissing(Age) && Age < 19)
+    @select(Name, Age, Sex, Embarked)
+end
+```
+
+## Question 4 (3 pts): Histogram of Titanic ages in 5-year bins separated by Sex
+
+**ANSWER**
+
+```{julia}
+titanic_ages = @filter(titanic, !ismissing(Age) && !ismissing(Sex))
+
+draw(
+    data(titanic_ages) *
+    mapping(:Age => "Age", row = :Sex) *
+    AlgebraOfGraphics.histogram(bins = 0:5:85);
+    figure = (; size = (700, 500)),
+    axis = (; ylabel = "Number of passengers"),
+)
+```

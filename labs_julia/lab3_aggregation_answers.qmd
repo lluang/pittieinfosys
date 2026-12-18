@@ -1,0 +1,97 @@
+---
+title: "Lab 3: Aggregation"
+author: "IE 0015 Information Systems Engineering"
+date: "2020-01-23"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `Lab3AggregationAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Statistics
+
+FemPreg = CSV.read("../data/nsfgFemPreg.csv", DataFrame; missingstring = ["", "NA"])
+
+education = DataFrame(
+    HIEDUC = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    education = [
+        "9TH GRADE", "10TH GRADE", "11TH GRADE", "12TH GRADE",
+        "HIGH SCHOOL", "SOME COLLEGE", "ASSOCIATE", "BACHELOR",
+        "MASTER", "DOCTORATE", "PROFESSIONAL DEGREE",
+    ],
+)
+
+marital = DataFrame(
+    RMARITAL = [1, 2, 3, 4, 5, 6],
+    marital = [
+        "MARRIED", "LIVING WITH PARTNER", "WIDOWED",
+        "DIVORCED", "SEPARATED", "NEVER BEEN MARRIED",
+    ],
+)
+```
+
+## Question 1 (2 pts)
+
+The `HIEDUC` and `RMARITAL` fields currently contain numeric codes. Use `@left_join` to attach the descriptive `education` and `marital` labels from the lookup tables.
+
+**ANSWER**
+
+```{julia}
+FemPreg = @chain FemPreg begin
+    @left_join(education, HIEDUC)
+    @left_join(marital, RMARITAL)
+end
+
+first(@select(FemPreg, HIEDUC, education, RMARITAL, marital, BFEEDWKS), 10)
+```
+
+## Question 2 (2 pts)
+
+Create a table showing the distribution of respondents by level of education using `TidierData`.
+
+**ANSWER**
+
+```{julia}
+@chain FemPreg begin
+    @group_by(education)
+    @summarize(count = n())
+    @arrange(desc(count))
+end
+```
+
+## Question 3 (3 pts)
+
+Find the mean number of weeks of breastfeeding by level of education of the mother:
+
+i. Filter to mothers who have completed breastfeeding (excluding `missing`, `994`, and `995` in `BFEEDWKS`).
+ii. Report the mean `BFEEDWKS` by `education`.
+
+**ANSWER**
+
+```{julia}
+completebf = @chain FemPreg begin
+    @filter(!ismissing(BFEEDWKS) && !(BFEEDWKS in (994, 995)))
+end
+
+@chain completebf begin
+    @group_by(education)
+    @summarize(avgweeks = mean(skipmissing(BFEEDWKS)))
+    @arrange(desc(avgweeks))
+end
+```
+
+## Question 4 (3 pts)
+
+Find the average number of weeks of breastfeeding by both `education` and `marital`, and comment on the results relative to CDC/AAP (6 months exclusive, 1 year+ total) and WHO (6 months exclusive, 2 years+ total) guidelines.
+
+**ANSWER**
+
+```{julia}
+@chain completebf begin
+    @group_by(education, marital)
+    @summarize(avgweeks = mean(skipmissing(BFEEDWKS)))
+    @arrange(education, marital)
+end
+```
+
+**Discussion:** Higher education generally corresponds to longer average breastfeeding duration, though most groups remain below the 52-week (1-year) AAP/CDC guideline. Across marital statuses, respondents living with a partner tend to report fewer weeks of breastfeeding compared to married respondents.

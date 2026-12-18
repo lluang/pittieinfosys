@@ -1,0 +1,95 @@
+---
+title: "Lab 11: Data Cleaning (Missing Age Imputation)"
+author: "IE 0015 Information Systems Engineering"
+date: "2016-04-01"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `Lab11CleaningDataAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Random, Statistics
+using AlgebraOfGraphics, CairoMakie
+
+titanic = CSV.read("../data/titanictrain.csv", DataFrame)
+describe(titanic)
+```
+
+## Question 1 (2 pts): Summary values
+
+Filter rows missing `Age`, plot the observed age distribution, and compare mean vs. median.
+
+**ANSWER**
+
+```{julia}
+first(@filter(titanic, ismissing(Age)), 6)
+```
+
+```{julia}
+known_ages = collect(skipmissing(titanic.Age))
+println("Mean Age:   ", round(mean(known_ages), digits = 2))
+println("Median Age: ", round(median(known_ages), digits = 2))
+
+draw(
+    data(@filter(titanic, !ismissing(Age))) *
+    mapping(:Age => "Passenger age") *
+    AlgebraOfGraphics.histogram(bins = 20);
+    axis = (; title = "Age distribution of Titanic Passengers", ylabel = "Number of passengers"),
+)
+```
+
+Because the distribution is right-skewed, the median is preferable to the mean; however, a single summary value cannot identify children for testing *women and children first*.
+
+## Question 2 (4 pts): Hot Deck Imputation by `Pclass`
+
+**ANSWER**
+
+```{julia}
+Random.seed!(42)
+
+ages_by_class = Dict(
+    k.Pclass => collect(skipmissing(sdf.Age))
+    for (k, sdf) in pairs(groupby(titanic, :Pclass))
+)
+
+titanic = copy(titanic)
+titanic.HotDeckAge = [ismissing(a) ? rand(ages_by_class[pc]) : Float64(a) for (a, pc) in zip(titanic.Age, titanic.Pclass)]
+```
+
+## Question 3 (3 pts): Mean age by `Title` and `Sex`
+
+**ANSWER**
+
+```{julia}
+function extract_title(name)
+    ismissing(name) && return missing
+    m = match(r",\s+([A-Za-z ]+)\.", String(name))
+    return isnothing(m) ? missing : m.captures[1]
+end
+
+titanic = @mutate(titanic, Title = extract_title.(Name))
+
+global_mean_age = mean(known_ages)
+mean_by_title_sex = Dict(
+    (k.Title, k.Sex) => (isempty(collect(skipmissing(sdf.Age))) ? global_mean_age : mean(skipmissing(sdf.Age)))
+    for (k, sdf) in pairs(groupby(titanic, [:Title, :Sex]))
+)
+
+titanic.Agetitle = [ismissing(a) ? mean_by_title_sex[(t, s)] : Float64(a) for (a, t, s) in zip(titanic.Age, titanic.Title, titanic.Sex)]
+```
+
+## Question 4 (1 pt): Evaluation
+
+Compare `HotDeckAge` and `Agetitle` for passengers with missing `Age`.
+
+**ANSWER**
+
+```{julia}
+@chain titanic begin
+    @filter(ismissing(Age))
+    @select(Name, Title, Pclass, Sex, HotDeckAge, Agetitle)
+    first(10)
+end
+```
+
+**Discussion:** `Agetitle` is more informative because titles such as `"Master"` specifically identify male children, whereas Hot Deck imputation by `Pclass` alone can assign adult ages to boys. Combining `Title`, `Sex`, and `Pclass` improves imputation further.

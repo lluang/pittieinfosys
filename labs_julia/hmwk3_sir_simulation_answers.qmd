@@ -1,0 +1,158 @@
+---
+title: "Homework 3: S-I-R Epidemic Simulation"
+author: "IE 0015 Information Systems"
+date: "2020-04-15"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `hmwk3_SIRSimulationAnswers.Rmd`.*
+
+```{julia}
+using DataFrames, TidierData, Random
+using AlgebraOfGraphics, CairoMakie
+```
+
+The S-I-R compartmental model tracks Susceptible ($S$), Infected ($I$), and Removed ($R$) individuals over time:
+
+$$dS = -\beta S I, \qquad dI = \beta S I - \nu I, \qquad dR = \nu I$$
+
+```{julia}
+nperiods = 365
+population = 1000
+averagecontacts = 15
+pinfect = 0.02
+recoveryrate = 1 / 14
+```
+
+## Question 1 (5 pts): Probability that two individuals meet (`pcontact`)
+
+**ANSWER**
+
+```{julia}
+pcontact = averagecontacts / population
+println("pcontact = ", pcontact)
+```
+
+## Question 2 (10 pts): `checkinfection` function
+
+Independently test each susceptible–infected pair for contact (`rand() < pcontact`) and transmission (`rand() < pinfect`), ensuring each susceptible person can be infected at most once per day.
+
+**ANSWER**
+
+```{julia}
+function checkinfection(nS, nI, pcontact, pinfect, rng = Random.default_rng())
+    (nS <= 0 || nI <= 0) && return 0
+    newly_infected = 0
+    for _ in 1:nS
+        for _ in 1:nI
+            if rand(rng) < pcontact && rand(rng) < pinfect
+                newly_infected += 1
+                break
+            end
+        end
+    end
+    return newly_infected
+end
+
+rng = MersenneTwister(42)
+dI = checkinfection(999, 1, pcontact, pinfect, rng)
+println("Day 1: dI = $dI, I1 = $(1 + dI), S1 = $(999 - dI)")
+```
+
+## Question 3 (15 pts): `checkrecover` function
+
+**ANSWER**
+
+```{julia}
+function checkrecover(nI, recoveryrate, rng = Random.default_rng())
+    recovered = 0
+    for _ in 1:nI
+        if rand(rng) < recoveryrate
+            recovered += 1
+        end
+    end
+    return recovered
+end
+
+println("Recovered out of 100 infected: ", checkrecover(100, recoveryrate, rng))
+```
+
+## Question 4 (10 pts): Simulate one year (365 days) and plot S, I, R
+
+**ANSWER**
+
+```{julia}
+function oneyearepidemic(S0, I0, R0, pcontact, pinfect, recoveryrate, rng = Random.default_rng(); days = 365)
+    S = Vector{Int}(undef, days)
+    I = Vector{Int}(undef, days)
+    R = Vector{Int}(undef, days)
+    S[1], I[1], R[1] = S0, I0, R0
+    for day in 1:(days - 1)
+        di = checkinfection(S[day], I[day], pcontact, pinfect, rng)
+        dr = checkrecover(I[day], recoveryrate, rng)
+        S[day + 1] = S[day] - di
+        I[day + 1] = I[day] + di - dr
+        R[day + 1] = R[day] + dr
+    end
+    return DataFrame(day = 1:days, S = S, I = I, R = R)
+end
+
+oneyear = oneyearepidemic(999, 1, 0, pcontact, pinfect, recoveryrate, rng)
+
+oneyear_long = @pivot_longer(oneyear, S:R, names_to = "Compartment", values_to = "Individuals")
+
+draw(
+    data(oneyear_long) *
+    mapping(:day => "Day", :Individuals => "Individuals", color = :Compartment) *
+    visual(Lines);
+    axis = (; title = "Single-Year Stochastic S-I-R Simulation (avg contacts = 15)"),
+)
+```
+
+```{julia}
+function epidemic_stats(df)
+    above20 = @filter(df, I >= 20)
+    if nrow(above20) == 0
+        return (peak = maximum(df.I), duration = 0)
+    end
+    return (
+        peak = maximum(above20.I),
+        duration = maximum(above20.day) - minimum(above20.day),
+    )
+end
+
+epidemic_stats(oneyear)
+```
+
+## Question 5 (10 pts): 100 replications — average contacts = 15 vs. 10
+
+**ANSWER**
+
+```{julia}
+function run_replications(nreps, avg_contacts; seed = 42)
+    r = MersenneTwister(seed)
+    pc = avg_contacts / population
+    peaks = Vector{Int}(undef, nreps)
+    durations = Vector{Int}(undef, nreps)
+    for k in 1:nreps
+        st = epidemic_stats(oneyearepidemic(999, 1, 0, pc, pinfect, recoveryrate, r))
+        peaks[k] = st.peak
+        durations[k] = st.duration
+    end
+    return DataFrame(peak = peaks, duration = durations, avg_contacts = fill("contacts = $(avg_contacts)", nreps))
+end
+
+res15 = run_replications(100, 15; seed = 42)
+res10 = run_replications(100, 10; seed = 42)
+both = vcat(res15, res10)
+
+draw(
+    data(both) *
+    mapping(:peak => "Peak Infected", :duration => "Duration with I >= 20 (days)", color = :avg_contacts, col = :avg_contacts) *
+    visual(Scatter);
+    figure = (; size = (900, 420)),
+    axis = (; limits = ((0, 750), (0, 160))),
+)
+```
+
+**Postscript:** Reducing `averagecontacts` from 15 to 10 (social distancing) flattens the epidemic curve: peak infections drop substantially while outbreaks either last longer at lower peaks or die out before reaching 20 infected.

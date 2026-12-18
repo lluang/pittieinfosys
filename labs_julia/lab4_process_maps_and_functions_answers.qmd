@@ -1,0 +1,96 @@
+---
+title: "Lab 4: Flow Charts and Writing Functions"
+author: "IE 0015 Information Systems"
+date: "2019-01-15"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `lab4ProcessMapsAndFunctionsAnswers.Rmd`.*
+
+```{julia}
+using DataFrames, TidierData, Distributions, Statistics
+using AlgebraOfGraphics, CairoMakie
+```
+
+In the **newsvendor problem**, a retailer orders inventory before demand is realized. Demand for red winter coats is Normal(mean = 5000, sd = 1000). Cost = \$50, Price = \$150, Salvage = \$40.
+
+## Question 1 (3 pts): Newsvendor profit function
+
+Write a function taking `cost`, `price`, `salvage`, `inventory`, and `demand` to calculate seasonal profit, and test both shortage and excess-inventory cases.
+
+**ANSWER**
+
+```{julia}
+function newsvendorprofit(cost, price, salvage, inventory, demand)
+    if inventory > demand
+        return (price - cost) * demand + (salvage - cost) * (inventory - demand)
+    else
+        return (price - cost) * inventory
+    end
+end
+
+# Test cases (cost = 5, price = 10, salvage = 3)
+println("Shortage case (inv=10, dem=20): ", newsvendorprofit(5, 10, 3, 10, 20))
+println("Excess case   (inv=20, dem=10): ", newsvendorprofit(5, 10, 3, 20, 10))
+```
+
+## Question 2 (1 pt): Demand quantiles
+
+Generate the 1st through 99th quantiles of Normal(5000, 1000) and print the first and last 6 values.
+
+**ANSWER**
+
+```{julia}
+demand_dist = Normal(5000, 1000)
+points = 0.01:0.01:0.99
+q = quantile.(demand_dist, points)
+
+println("First 6: ", round.(first(q, 6), digits = 2))
+println("Last 6:  ", round.(last(q, 6), digits = 2))
+```
+
+## Question 3 (6 pts): Average profit across inventory levels
+
+### 3(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Generate inventory levels: 3000 to 7000 by 250"] --> B["Generate 99 Normal(5000, 1000) demand quantiles"]
+    B --> C["Select next inventory level I"]
+    C --> D["Compute newsvendorprofit(cost, price, salvage, I, d) for all 99 demand quantiles"]
+    D --> E["Compute mean profit for inventory level I"]
+    E --> F["Store (I, avgprofit)"]
+    F --> G{"More inventory levels?"}
+    G -->|Yes| C
+    G -->|No| H["Plot avgprofit vs inventory level"]
+    H --> I["Identify inventory level with maximum avgprofit"]
+```
+
+### 3(b) Implementation (`cost = 20`, `price = 40`, `salvage = 10`)
+
+**ANSWER**
+
+```{julia}
+cost, price, salvage = 20, 40, 10
+inventorylevels = collect(3000:250:7000)
+
+avgprofit = [mean(newsvendorprofit.(cost, price, salvage, inv, q)) for inv in inventorylevels]
+
+newsvendoravgprofit = DataFrame(
+    inventorylevels = inventorylevels,
+    avgprofit = avgprofit,
+)
+
+# Optimal inventory level
+@chain newsvendoravgprofit begin
+    @arrange(desc(avgprofit))
+    @slice(1)
+end
+```
+
+```{julia}
+plt = data(newsvendoravgprofit) *
+      mapping(:inventorylevels => "Inventory Level", :avgprofit => "Average Profit (\$)") *
+      (visual(Lines) + visual(Scatter))
+draw(plt; axis = (; title = "Newsvendor Average Profit by Inventory Level"))
+```

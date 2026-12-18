@@ -1,0 +1,49 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "IE 0015 Information Systems Engineering — Julia (DataFrames, TidierData & AlgebraOfGraphics) Labs"
+  author: "IE 0015 Information Systems Engineering"
+  chapters:
+    - index.qmd
+    - part: "Labs"
+      chapters:
+        - lab3_aggregation_answers.qmd
+        - lab4_characters_answers.qmd
+        - lab4_process_maps_and_functions_answers.qmd
+        - lab4_simple_graphs_answers.qmd
+        - lab5_tidy_data_answers.qmd
+        - lab6_complex_graphs_answer.qmd
+        - lab7_tvm_functions_answers.qmd
+        - lab8_characters_answers.qmd
+        - lab8_dataformats_answers.qmd
+        - lab9_covid_dates_solution.qmd
+        - lab9_functions_answers.qmd
+        - lab10_probability_answers.qmd
+        - lab10_regression_answers.qmd
+        - lab10_transforms_modeling_answers.qmd
+        - lab11_cleaning_data_answers.qmd
+        - lab11_simulation_answers.qmd
+    - part: "Homework"
+      chapters:
+        - hmwk1_datamanipulation_answers.qmd
+        - hmwk1_queries_joins_answers.qmd
+        - hmwk2_calculations_and_power_answers.qmd
+        - hmwk2_eda_answers.qmd
+        - hmwk3_dates_characters_answers.qmd
+        - hmwk3_sir_simulation_answers.qmd
+
+engine: julia
+julia:
+  exeflags: ["--project"]
+
+execute:
+  freeze: auto
+  warning: false
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 4

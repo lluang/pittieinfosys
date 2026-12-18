@@ -1,0 +1,146 @@
+---
+title: "Lab 11: Simulation — Single-Machine Job Scheduling"
+author: "IE 0015 Information Systems"
+date: "2020-04-09"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `Lab11SimulationAnswers.Rmd`.*
+
+```{julia}
+using DataFrames, TidierData, Random, Statistics
+using AlgebraOfGraphics, CairoMakie
+```
+
+## Job Scheduling (10 points)
+
+Evaluate three single-machine scheduling rules via 250-replication bootstrap simulation:
+
+1. **FIFO** — First-In First-Out (arrival order)
+2. **EDD** — Earliest Due Date first (ties broken by Shortest Processing Time)
+3. **SPT** — Shortest Processing Time first (ties broken by Earliest Due Date)
+
+```{mermaid}
+flowchart TD
+    A["Historical job dataset (8 jobs: processingtime, duedate)"] --> B["Bootstrap 8 jobs with replacement (sampling processing times)"]
+    B --> C["Assign shuffled due dates without replacement"]
+    C --> D["Compute total lateness under FIFO, EDD, and SPT"]
+    D --> E{"250 replications complete?"}
+    E -->|No| B
+    E -->|Yes| F["Pivot results longer and compare via boxplot & violin plot"]
+```
+
+```{julia}
+job = DataFrame(
+    job = [1, 2, 3, 4, 5, 6, 7, 8],
+    processingtime = [2, 3, 2, 1, 4, 3, 4, 2],
+    duedate = [7, 3, 11, 5, 13, 10, 15, 17],
+)
+```
+
+## Part (a) (2 pts): Bootstrap a simulated day of jobs
+
+**ANSWER**
+
+```{julia}
+function sample_jobs(job_df, rng = Random.default_rng())
+    n = nrow(job_df)
+    idx = rand(rng, 1:n, n)
+    return DataFrame(
+        job = job_df.job[idx],
+        processingtime = job_df.processingtime[idx],
+        duedate = shuffle(rng, job_df.duedate),
+    )
+end
+
+jobsim = sample_jobs(job, MersenneTwister(1234))
+```
+
+## Part (b) (5 pts): Scheduling rules and total lateness (tardiness)
+
+**ANSWER**
+
+```{julia}
+lateness(duedate, completiondate) = max(0, completiondate - duedate)
+
+function total_lateness(df)
+    completion = 0
+    tot = 0
+    for row in eachrow(df)
+        completion += row.processingtime
+        tot += lateness(row.duedate, completion)
+    end
+    return tot
+end
+
+fifolate(df) = total_lateness(df)
+eddlate(df) = total_lateness(@arrange(df, duedate, processingtime))
+sptlate(df) = total_lateness(@arrange(df, processingtime, duedate))
+
+DataFrame(
+    dataset = ["Original", "Sampled"],
+    FIFO = [fifolate(job), fifolate(jobsim)],
+    EDD = [eddlate(job), eddlate(jobsim)],
+    SPT = [sptlate(job), sptlate(jobsim)],
+)
+```
+
+## Part (c) (3 pts): 250-replication bootstrap simulation
+
+**ANSWER**
+
+```{julia}
+rng = MersenneTwister(1234)
+days = 250
+
+sim_wide = DataFrame(
+    day = 1:days,
+    FIFO = Vector{Int}(undef, days),
+    EDD = Vector{Int}(undef, days),
+    SPT = Vector{Int}(undef, days),
+)
+
+for t in 1:days
+    js = sample_jobs(job, rng)
+    sim_wide.FIFO[t] = fifolate(js)
+    sim_wide.EDD[t] = eddlate(js)
+    sim_wide.SPT[t] = sptlate(js)
+end
+
+sim_long = @pivot_longer(sim_wide, FIFO:SPT, names_to = "rule", values_to = "lateness")
+
+@chain sim_long begin
+    @group_by(rule)
+    @summarize(
+        mean_lateness = mean(lateness),
+        median_lateness = median(lateness),
+        sd_lateness = std(lateness),
+        max_lateness = maximum(lateness),
+    )
+    @arrange(mean_lateness)
+end
+```
+
+### Boxplot of total lateness by scheduling rule
+
+```{julia}
+draw(
+    data(sim_long) *
+    mapping(:rule => "Scheduling rule", :lateness => "Total delay in completion", color = :rule) *
+    visual(BoxPlot);
+    axis = (; title = "Lateness by Scheduling Rule (Boxplot)"),
+)
+```
+
+### Violin plot of total lateness by scheduling rule
+
+```{julia}
+draw(
+    data(sim_long) *
+    mapping(:rule => "Scheduling rule", :lateness => "Total delay in completion", color = :rule) *
+    visual(Violin);
+    axis = (; title = "Lateness by Scheduling Rule (Violin Plot)"),
+)
+```
+
+**Conclusion:** Both **EDD** and **SPT** dramatically reduce total lateness relative to **FIFO**, with **EDD** yielding the lowest mean and median lateness across the 250 replications.

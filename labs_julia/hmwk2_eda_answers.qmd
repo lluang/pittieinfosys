@@ -1,0 +1,146 @@
+---
+title: "Homework 2: Exploratory Data Analysis (ASEAN Tuberculosis)"
+author: "IE 0015"
+date: "2018-03-21"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `hmwk2_edaAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, Downloads
+using AlgebraOfGraphics, CairoMakie
+
+who = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/who.csv"), DataFrame; missingstring = ["", "NA"])
+population = CSV.read(Downloads.download("https://vincentarelbundock.github.io/Rdatasets/csv/tidyr/population.csv"), DataFrame; missingstring = ["", "NA"])
+
+subgroup_cols = [Symbol(c) for c in names(who) if startswith(c, "new")]
+who_sub = select(who, :country, :iso2, :year, subgroup_cols...)
+tidywho = @pivot_longer(who_sub, new_sp_m014:newrel_f65, names_to = "subgroup", values_to = "cases")
+```
+
+## Question 1 (1 pt): Subset to the 10 ASEAN nations
+
+**ANSWER**
+
+```{julia}
+asean_iso2 = Set(["BN", "KH", "ID", "LA", "MY", "MM", "PH", "SG", "TH", "VN"])
+whoasean = @filter(tidywho, !ismissing(iso2) && iso2 in !!asean_iso2)
+```
+
+## Question 2 (12 pts): Total TB diagnosis rate per 100,000 across ASEAN countries
+
+### 2(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Start with whoasean (10 ASEAN countries)"] --> B["Parse subgroup into diagnosismode, gender, agerange"]
+    B --> C["Filter 2000 < year < 2012"]
+    C --> D["Group by country, iso2, year"]
+    D --> E["Summarize newcases = sum(skipmissing(cases))"]
+    E --> F["Left join population on (country, year)"]
+    F --> G["Mutate rate = newcases / population * 100,000"]
+    G --> H["Plot faceted and multi-line time series"]
+```
+
+### 2(b) Implementation & Visualizations
+
+**ANSWER**
+
+```{julia}
+diag_labels = Dict(
+    "sp" => "Smear-Positive Pulmonary",
+    "sn" => "Smear-Negative Pulmonary",
+    "ep" => "Extrapulmonary",
+    "rel" => "Relapse",
+)
+
+function parse_subgroup(s)
+    clean = replace(String(s), r"^new_?" => "")
+    parts = split(clean, "_")
+    mode = get(diag_labels, String(parts[1]), String(parts[1]))
+    ga = String(parts[end])
+    return (diagnosismode = mode, gender = ga[1:1], agerange = ga[2:end])
+end
+
+parsed = parse_subgroup.(whoasean.subgroup)
+whoasean = copy(whoasean)
+whoasean.diagnosismode = [p.diagnosismode for p in parsed]
+whoasean.gender = [p.gender for p in parsed]
+whoasean.agerange = [p.agerange for p in parsed]
+
+aseanrates = @chain whoasean begin
+    @filter(year > 2000 && year < 2012)
+    @group_by(country, iso2, year)
+    @summarize(newcases = sum(skipmissing(cases)))
+    @ungroup
+    @left_join(population, (country, year))
+    @mutate(rate = newcases / population * 100_000)
+    @arrange(iso2, year)
+end
+```
+
+```{julia}
+draw(
+    data(aseanrates) *
+    mapping(:year => "Year", :rate => "Rate per 100,000", layout = :iso2) *
+    visual(Lines);
+    figure = (; size = (950, 600)),
+)
+```
+
+```{julia}
+draw(
+    data(aseanrates) *
+    mapping(:year => "Year", :rate => "Rate per 100,000", color = :iso2 => "Country (ISO2)") *
+    (visual(Lines) + visual(Scatter));
+    figure = (; size = (850, 450)),
+    axis = (; title = "Annual TB Diagnosis Rate in ASEAN Countries (2001–2011)"),
+)
+```
+
+## Question 3 (12 pts): Diagnosis modes over time by ASEAN country
+
+### 3(a) Process Map
+
+```{mermaid}
+flowchart TD
+    A["Start with whoasean (with full diagnosis mode labels)"] --> B["Filter 2000 < year < 2012"]
+    B --> C["Group by country, iso2, diagnosismode, year"]
+    C --> D["Summarize newcases = sum(skipmissing(cases))"]
+    D --> E["Left join population on (country, year)"]
+    E --> F["Mutate rate = newcases / population * 100,000"]
+    F --> G["Compare diagnosis modes across countries via lines, points, and stacked bars"]
+```
+
+### 3(b) Visualizations
+
+**ANSWER**
+
+```{julia}
+aseanmodes = @chain whoasean begin
+    @filter(year > 2000 && year < 2012)
+    @group_by(country, iso2, diagnosismode, year)
+    @summarize(newcases = sum(skipmissing(cases)))
+    @ungroup
+    @left_join(population, (country, year))
+    @mutate(rate = newcases / population * 100_000)
+    @arrange(iso2, diagnosismode, year)
+end
+
+draw(
+    data(aseanmodes) *
+    mapping(:year => "Year", :rate => "Rate per 100,000", color = :diagnosismode => "Diagnosis Mode", layout = :iso2) *
+    (visual(Lines) + visual(Scatter, markersize = 5));
+    figure = (; size = (1000, 650)),
+)
+```
+
+```{julia}
+draw(
+    data(@filter(aseanmodes, iso2 == "TH")) *
+    mapping(:year => "Year", :rate => "Rate per 100,000", color = :diagnosismode => "Diagnosis Mode", stack = :diagnosismode) *
+    visual(BarPlot);
+    axis = (; title = "TB Diagnosis Mode Composition Over Time — Thailand (TH)"),
+)
+```

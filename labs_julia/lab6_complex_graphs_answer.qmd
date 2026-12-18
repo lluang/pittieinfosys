@@ -1,0 +1,106 @@
+---
+title: "Lab 6: Complex Graphs"
+author: "IE 0015 Information Systems"
+date: "2020-02-01"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData & AlgebraOfGraphics) version of `Lab6ComplexGraphsAnswer.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData
+using AlgebraOfGraphics, CairoMakie
+
+FemPreg = CSV.read("../data/nsfgFemPreg.csv", DataFrame; missingstring = ["", "NA"])
+
+raceorigin = DataFrame(
+    HISPRACE = [1, 2, 3, 4],
+    raceorigin = ["Hispanic", "Non-Hispanic White", "Non-Hispanic Black", "Non-Hispanic Other"],
+)
+
+highesteducation = DataFrame(
+    HIEDUC = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    highesteducation = [
+        "9TH GRADE OR LESS", "10TH GRADE", "11TH GRADE",
+        "12TH GRADE, NO DIPLOMA", "HIGH SCHOOL GRADUATE OR GED",
+        "SOME COLLEGE BUT NO DEGREE", "ASSOCIATE DEGREE",
+        "BACHELOR'S DEGREE", "MASTER'S DEGREE",
+        "DOCTORATE DEGREE", "PROFESSIONAL DEGREE",
+    ],
+)
+
+FemPreg = @chain FemPreg begin
+    @left_join(raceorigin, HISPRACE)
+    @left_join(highesteducation, HIEDUC)
+    @filter(!ismissing(BIRTHWGT_LB1) && BIRTHWGT_LB1 < 98)
+    @mutate(oz_clean = ifelse(ismissing(BIRTHWGT_OZ1) || BIRTHWGT_OZ1 >= 98, 0.0, Float64(BIRTHWGT_OZ1)))
+    @mutate(birthweight = Float64(BIRTHWGT_LB1) + oz_clean / 16.0)
+end
+```
+
+## Question 1 (5 pts): Distribution of newborn birthweight by race
+
+**ANSWER**
+
+### Faceted density histogram by race
+
+```{julia}
+draw(
+    data(FemPreg) *
+    mapping(:birthweight => "Birthweight (lbs)", row = :raceorigin) *
+    AlgebraOfGraphics.histogram(normalization = :pdf, bins = 15);
+    figure = (; size = (700, 700)),
+)
+```
+
+### Overlaid density curves by race
+
+```{julia}
+draw(
+    data(FemPreg) *
+    mapping(:birthweight => "Birthweight (lbs)", color = :raceorigin => "Race / Origin") *
+    AlgebraOfGraphics.density();
+    axis = (; title = "Birthweight Density by Race"),
+)
+```
+
+### Dodged / grouped boxplot by race
+
+```{julia}
+draw(
+    data(FemPreg) *
+    mapping(:raceorigin => "Race / Origin", :birthweight => "Birthweight (lbs)", color = :raceorigin) *
+    visual(BoxPlot);
+    axis = (; title = "Birthweight Distribution by Race", xticklabelrotation = pi / 8),
+)
+```
+
+## Question 2 (5 pts): Breastfeeding duration by race and education
+
+**ANSWER**
+
+```{julia}
+breastfeeding = @filter(FemPreg, !ismissing(BFEEDWKS) && BFEEDWKS < 100 && !ismissing(highesteducation) && !ismissing(raceorigin))
+
+bf_counts = combine(groupby(breastfeeding, [:highesteducation, :raceorigin]), nrow => :n_obs)
+bf_counts.highesteducation = String.(bf_counts.highesteducation)
+bf_counts.raceorigin = String.(bf_counts.raceorigin)
+
+draw(
+    data(bf_counts) *
+    mapping(:highesteducation => "Highest education level achieved", :n_obs => "Count", col = :raceorigin) *
+    visual(BarPlot);
+    figure = (; size = (1100, 450)),
+    axis = (; xticklabelrotation = pi / 2),
+)
+```
+
+```{julia}
+draw(
+    data(breastfeeding) *
+    mapping(:highesteducation => "Highest education level achieved", :BFEEDWKS => "Breastfeeding (weeks)", col = :raceorigin) *
+    visual(BoxPlot);
+    figure = (; size = (1100, 500)),
+    axis = (; xticklabelrotation = pi / 2),
+)
+```

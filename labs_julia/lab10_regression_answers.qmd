@@ -1,0 +1,115 @@
+---
+title: "Lab 10: Multiple Linear Regression"
+author: "IE 0015 Information Systems Engineering"
+date: "2019-03-28"
+engine: julia
+---
+
+*Julia (DataFrames, TidierData, GLM & AlgebraOfGraphics) version of `Lab10RegressionAnswers.Rmd`.*
+
+```{julia}
+using CSV, DataFrames, TidierData, GLM, Statistics, Distributions
+using AlgebraOfGraphics, CairoMakie
+
+function extract_title(name)
+    ismissing(name) && return missing
+    m = match(r",\s+([A-Za-z ]+\.)", String(name))
+    return isnothing(m) ? missing : m.captures[1]
+end
+
+titanic_raw = CSV.read("../data/titanictrain.csv", DataFrame)
+titanic_raw = @mutate(titanic_raw, Title = extract_title.(Name))
+unique(titanic_raw.Title)
+```
+
+## Question 1 (4 pts): Multiple linear regression (`Age ~ Sex + Pclass`)
+
+**ANSWER**
+
+```{julia}
+titanic = @filter(titanic_raw, !ismissing(Age) && !ismissing(Sex) && !ismissing(Pclass))
+
+age_lm1 = lm(@formula(Age ~ Sex + Pclass), titanic)
+println("R² = ", round(r2(age_lm1), digits = 4), ", Adj R² = ", round(adjr2(age_lm1), digits = 4))
+coeftable(age_lm1)
+```
+
+### 1(d) Diagnostic Plots (Residuals vs Fitted & Normal Q–Q)
+
+```{julia}
+titanic = copy(titanic)
+titanic.fitted1 = predict(age_lm1)
+titanic.resid1 = residuals(age_lm1)
+
+draw(
+    data(titanic) *
+    mapping(:fitted1 => "Fitted Age", :resid1 => "Residuals") *
+    visual(Scatter);
+    axis = (; title = "Model 1: Residuals vs Fitted"),
+)
+```
+
+```{julia}
+res_sorted = sort(titanic.resid1)
+n = length(res_sorted)
+theo_q = [quantile(Normal(0, std(res_sorted)), (i - 0.5) / n) for i in 1:n]
+qq_df = DataFrame(theoretical = theo_q, residuals = res_sorted)
+
+draw(
+    data(qq_df) * mapping(:theoretical => "Theoretical Quantiles", :residuals => "Residuals") * visual(Scatter);
+    axis = (; title = "Model 1: Normal Q-Q Plot of Residuals"),
+)
+```
+
+## Question 2 (4 pts): Adding `Title` vs `Fare` to the model
+
+### 2(a) Residuals against `Title` and `Fare`
+
+```{julia}
+draw(
+    data(titanic) *
+    mapping(:Title => "Title", :resid1 => "Residuals on age prediction") *
+    visual(BoxPlot);
+    axis = (; title = "Age prediction errors by social title", xticklabelrotation = pi / 3),
+)
+```
+
+```{julia}
+draw(
+    data(@filter(titanic, !ismissing(Fare))) *
+    mapping(:Fare => "Fare", :resid1 => "Residuals on age prediction") *
+    visual(Scatter);
+    axis = (; title = "Age prediction errors by fare"),
+)
+```
+
+`Title` shows strong systematic differences in residuals (e.g., `Master.` vs `Mr.`/`Mrs.`), whereas `Fare` does not. Add `Title` to the model.
+
+### 2(b)–(c) Fit `Age ~ Sex + Pclass + Title` and compare
+
+```{julia}
+age_lm2 = lm(@formula(Age ~ Sex + Pclass + Title), titanic)
+println("Model 1 Adj R² = ", round(adjr2(age_lm1), digits = 4), " -> Model 2 Adj R² = ", round(adjr2(age_lm2), digits = 4))
+coeftable(age_lm2)
+```
+
+```{julia}
+titanic.resid2 = residuals(age_lm2)
+
+draw(
+    data(titanic) *
+    mapping(:Title => "Title", :resid2 => "Residuals on age prediction") *
+    visual(BoxPlot);
+    axis = (; title = "Age prediction errors by social title — Model 2", xticklabelrotation = pi / 3),
+)
+```
+
+## Question 3 (2 pts): Predict ages for sample passengers
+
+**ANSWER**
+
+```{julia}
+sample_passengers = titanic[[13, 51], [:Pclass, :Name, :Sex, :SibSp, :Embarked, :Title, :Age]]
+sample_passengers[!, :PredictedAge] = predict(age_lm2, sample_passengers)
+sample_passengers
+```
